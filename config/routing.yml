@@ -1,0 +1,19 @@
+astronet_atlas_map:
+    path: /atlas
+    defaults: { _controller: astronet.atlas.controller:map }
+
+astronet_atlas_data:
+    path: /atlas/data.json
+    defaults: { _controller: astronet.atlas.controller:data }
+
+astronet_atlas_object:
+    path: /atlas/objekt/{slug}
+    defaults: { _controller: astronet.atlas.controller:object }
+    requirements:
+        slug: '[a-z0-9]+'
+
+astronet_atlas_toggle:
+    path: /atlas/skjul/{attach_id}
+    defaults: { _controller: astronet.atlas.controller:toggle_hidden }
+    requirements:
+        attach_id: '\d+'

@@ -1,0 +1,282 @@
+/**
+ * Astronet Atlas – himmelkort med Aladin Lite v3
+ * @license GNU General Public License, version 2 (GPL-2.0)
+ */
+(function () {
+	'use strict';
+
+	var root = document.getElementById('atlas-sky');
+	if (!root) {
+		return;
+	}
+
+	var cfg = root.dataset;
+	var i18n = {};
+	try {
+		i18n = JSON.parse(document.getElementById('atlas-i18n').textContent);
+	} catch (e) { /* ignoreres */ }
+
+	var LAT = parseFloat(cfg.lat) || 56.0;
+	var LON = parseFloat(cfg.lon) || 10.5;
+	var RAD = Math.PI / 180;
+	var COLOR_IMG = '#f6b26b';
+	var COLOR_FOCUS = '#ffe066';
+	var COLOR_OBJ = '#9fc5e8';
+	var aladin = null;
+	var byId = {};
+
+	// -------------------------------------------------------------- hjælpere
+
+	function t(key) {
+		return i18n[key] || key;
+	}
+
+	function fmt(str) {
+		var args = Array.prototype.slice.call(arguments, 1);
+		var i = 0;
+		return String(str).replace(/%(\d+\$)?[sd]/g, function () { return args[i++]; });
+	}
+
+	function esc(s) {
+		return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+			return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+		});
+	}
+
+	function objectUrl(slug) {
+		return cfg.objectUrl.replace('slugx', encodeURIComponent(slug));
+	}
+
+	/** Lokal stjernetid i grader for Astronets position */
+	function lst(date) {
+		var d = date.getTime() / 86400000 + 2440587.5 - 2451545.0;
+		return (((280.46061837 + 360.98564736629 * d + LON) % 360) + 360) % 360;
+	}
+
+	/** Højde over horisonten i grader */
+	function altitude(ra, dec, date) {
+		var ha = (lst(date) - ra) * RAD;
+		var p = LAT * RAD;
+		var d = dec * RAD;
+		return Math.asin(Math.sin(p) * Math.sin(d) + Math.cos(p) * Math.cos(d) * Math.cos(ha)) / RAD;
+	}
+
+	/** "I aften" = kl. 23 i dag, eller nu hvis klokken er efter midnat */
+	function tonight() {
+		var now = new Date();
+		if (now.getHours() < 6) {
+			return now;
+		}
+		var d = new Date(now);
+		d.setHours(23, 0, 0, 0);
+		return d;
+	}
+
+	// -------------------------------------------------------------- sidekolonne
+
+	function listItem(o, extra) {
+		var li = document.createElement('li');
+		var a = document.createElement('a');
+		a.href = objectUrl(o.slug);
+		a.textContent = o.name;
+		li.appendChild(a);
+		var small = document.createElement('span');
+		small.className = 'atlas-muted';
+		small.textContent = ' ' + extra;
+		li.appendChild(small);
+		return li;
+	}
+
+	function buildSidebar(data) {
+		var stats = document.getElementById('atlas-stats');
+		if (stats) {
+			var users = {};
+			data.images.forEach(function (img) { users[img.uid] = true; });
+			stats.textContent = fmt(t('STATS_JS'), data.images.length, data.objects.length, Object.keys(users).length);
+		}
+
+		var when = tonight();
+		var tonightEl = document.getElementById('atlas-tonight');
+		if (tonightEl) {
+			var up = data.objects
+				.map(function (o) { return { o: o, alt: altitude(o.ra, o.dec, when) }; })
+				.filter(function (x) { return x.alt >= 25; })
+				.sort(function (a, b) { return (b.o.n - a.o.n) || (b.alt - a.alt); })
+				.slice(0, 8);
+			if (!up.length) {
+				tonightEl.innerHTML = '<li class="atlas-muted">' + esc(t('NONE_TONIGHT')) + '</li>';
+			}
+			up.forEach(function (x) {
+				tonightEl.appendChild(listItem(x.o, fmt(t('TONIGHT_ALT'), Math.round(x.alt), x.o.n)));
+			});
+		}
+
+		var topEl = document.getElementById('atlas-top');
+		if (topEl) {
+			data.objects.slice()
+				.sort(function (a, b) { return b.n - a.n; })
+				.slice(0, 8)
+				.forEach(function (o) { topEl.appendChild(listItem(o, fmt(t('IMAGES_SHORT'), o.n))); });
+		}
+
+		// Objektsiden: højde i aften for objektet
+		var altEl = document.getElementById('atlas-alt');
+		if (altEl && cfg.focusRa) {
+			altEl.textContent = fmt(t('ALTITUDE'), Math.round(altitude(parseFloat(cfg.focusRa), parseFloat(cfg.focusDec), when)));
+		}
+	}
+
+	// -------------------------------------------------------------- kortet
+
+	function popupHtml(img) {
+		var html = '<div class="atlas-popup">';
+		html += '<a href="' + esc(img.topic) + '"><img src="' + esc(img.thumb) + '" alt="" loading="lazy"></a>';
+		html += '<div class="atlas-popup-meta">' + esc(t('BY')) + ' <strong>' + esc(img.user) + '</strong> · ' + esc(img.date) + '</div>';
+		html += '<div class="atlas-popup-meta">' + esc(img.fov) + '</div>';
+		html += '<div class="atlas-popup-links"><a href="' + esc(img.topic) + '">' + esc(t('THREAD')) + '</a>';
+		if (img.mainSlug) {
+			html += ' · <a href="' + esc(objectUrl(img.mainSlug)) + '">' + esc(img.main) + '</a>';
+		}
+		html += ' · <a href="#" class="atlas-show-on-sky" data-id="' + img.id + '">' + esc(t('SHOW_ON_SKY')) + '</a></div>';
+		return html + '</div>';
+	}
+
+	/** Lægger selve billedet ind på himlen ud fra dets WCS */
+	function showOnSky(img) {
+		if (!img || !aladin) {
+			return;
+		}
+		try {
+			var name = 'astronet-' + img.id;
+			var layer = A.image(img.full, { name: name, imgFormat: img.fmt, wcs: img.w });
+			aladin.setOverlayImageLayer(layer, name);
+			aladin.gotoRaDec(img.ra, img.dec);
+			aladin.setFoV(Math.max(0.2, img.r * 2.4));
+		} catch (e) {
+			if (window.console) {
+				console.warn('Astronet Atlas: kunne ikke lægge billedet på himlen', e);
+			}
+			window.open(img.full, '_blank');
+		}
+	}
+
+	function initSky(data) {
+		var focus = !!cfg.focusRa;
+		var focusIds = {};
+		(cfg.focusIds || '').split(',').forEach(function (id) { if (id) { focusIds[id] = true; } });
+
+		aladin = A.aladin(root, {
+			survey: 'P/DSS2/color',
+			projection: focus ? 'TAN' : 'AIT',
+			fov: focus ? parseFloat(cfg.focusFov) : 140,
+			cooFrame: 'ICRS',
+			showReticle: false,
+			showSimbadPointerControl: false,
+			showCooGridControl: true,
+			showFullscreenControl: true,
+			showLayersControl: true,
+			showFrame: false
+		});
+
+		if (focus) {
+			aladin.gotoRaDec(parseFloat(cfg.focusRa), parseFloat(cfg.focusDec));
+		} else {
+			// Start med himlen lige over Danmark lige nu
+			aladin.gotoRaDec(lst(new Date()), LAT);
+		}
+
+		// Billedrammer
+		var frames = A.graphicOverlay({ color: COLOR_IMG, lineWidth: 1.5, name: t('LAYER_FOOTPRINTS') });
+		aladin.addOverlay(frames);
+		var focusFrames = A.graphicOverlay({ color: COLOR_FOCUS, lineWidth: 2.5, name: t('LAYER_FOOTPRINTS') + ' ★' });
+		if (focus) {
+			aladin.addOverlay(focusFrames);
+		}
+		data.images.forEach(function (img) {
+			byId[img.id] = img;
+			if (img.c && img.c.length === 4) {
+				(focusIds[img.id] ? focusFrames : frames).add(A.polygon(img.c));
+			}
+		});
+
+		// Klikbare billedcentre med popup
+		var cat = A.catalog({ name: t('LAYER_IMAGES'), sourceSize: 14, color: COLOR_IMG, shape: 'circle', onClick: 'showPopup' });
+		aladin.addCatalog(cat);
+		cat.addSources(data.images.map(function (img) {
+			return A.marker(img.ra, img.dec, { popupTitle: esc(img.main || img.title), popupDesc: popupHtml(img) });
+		}));
+
+		// Objektnavne: klik åbner objektsiden
+		var objCat = A.catalog({
+			name: t('LAYER_OBJECTS'), sourceSize: 8, color: COLOR_OBJ, shape: 'square',
+			displayLabel: true, labelColumn: 'name', labelColor: COLOR_OBJ, labelFont: '12px sans-serif',
+			onClick: function (source) {
+				if (source && source.data && source.data.slug) {
+					window.location.href = objectUrl(source.data.slug);
+				}
+			}
+		});
+		aladin.addCatalog(objCat);
+		objCat.addSources(data.objects.filter(function (o) { return o.main > 0; }).map(function (o) {
+			return A.source(o.ra, o.dec, { name: o.name, slug: o.slug });
+		}));
+	}
+
+	// -------------------------------------------------------------- objektsidens galleri
+
+	var toggle = document.querySelector('.atlas-labels-toggle');
+	var gallery = document.getElementById('atlas-gallery');
+	if (toggle && gallery) {
+		toggle.addEventListener('click', function () {
+			var on = gallery.classList.toggle('atlas-show-labels');
+			toggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+		});
+	}
+
+	document.addEventListener('click', function (e) {
+		var link = e.target.closest ? e.target.closest('.atlas-show-on-sky') : null;
+		if (link) {
+			e.preventDefault();
+			showOnSky(byId[link.getAttribute('data-id')]);
+		}
+	});
+
+	// -------------------------------------------------------------- start
+
+	/** Venter op til 15 sek. på, at Aladin Lite er indlæst */
+	function waitForAladin() {
+		return new Promise(function (resolve, reject) {
+			var tries = 0;
+			(function check() {
+				if (typeof window.A !== 'undefined' && window.A.init) {
+					resolve(window.A);
+				} else if (++tries > 75) {
+					reject(new Error('Aladin Lite blev ikke indlæst'));
+				} else {
+					setTimeout(check, 200);
+				}
+			})();
+		});
+	}
+
+	fetch(cfg.url, { credentials: 'same-origin' })
+		.then(function (r) {
+			if (!r.ok) {
+				throw new Error('HTTP ' + r.status);
+			}
+			return r.json();
+		})
+		.then(function (data) {
+			buildSidebar(data);
+			return waitForAladin()
+				.then(function () { return A.init; })
+				.then(function () { initSky(data); });
+		})
+		.catch(function (err) {
+			root.classList.add('atlas-error');
+			root.textContent = t('LOAD_ERROR');
+			if (window.console) {
+				console.error('Astronet Atlas:', err);
+			}
+		});
+})();

@@ -1,0 +1,81 @@
+{% include 'overall_header.html' %}
+
+<h1>{{ lang('ACP_ASTRONET_ATLAS') }}</h1>
+<p>{{ lang('ACP_ASTRONET_ATLAS_EXPLAIN') }}</p>
+
+{% if S_ERROR %}
+<div class="errorbox"><p>{{ ERROR_MSG }}</p></div>
+{% endif %}
+
+<div class="successbox notice">
+	<p>{{ lang('ACP_ASTRONET_ATLAS_PRIVACY') }}</p>
+</div>
+
+<form id="astronet_atlas" method="post" action="{{ U_ACTION }}">
+
+	<fieldset>
+		<legend>{{ lang('ACP_ASTRONET_ATLAS_SETTINGS') }}</legend>
+
+		<dl>
+			<dt><label for="astronet_atlas_enabled">{{ lang('ACP_ASTRONET_ATLAS_ENABLED') ~ lang('COLON') }}</label><br><span>{{ lang('ACP_ASTRONET_ATLAS_ENABLED_EXPLAIN') }}</span></dt>
+			<dd>
+				<label><input type="radio" class="radio" id="astronet_atlas_enabled" name="astronet_atlas_enabled" value="1"{% if ENABLED %} checked="checked"{% endif %}> {{ lang('YES') }}</label>
+				<label><input type="radio" class="radio" name="astronet_atlas_enabled" value="0"{% if not ENABLED %} checked="checked"{% endif %}> {{ lang('NO') }}</label>
+			</dd>
+		</dl>
+
+		<dl>
+			<dt><label for="astronet_atlas_api_key">{{ lang('ACP_ASTRONET_ATLAS_API_KEY') ~ lang('COLON') }}</label><br><span>{{ lang('ACP_ASTRONET_ATLAS_API_KEY_EXPLAIN') }}</span></dt>
+			<dd>
+				<input type="password" class="inputbox autowidth" id="astronet_atlas_api_key" name="astronet_atlas_api_key" size="30" autocomplete="off" value=""
+					placeholder="{% if S_HAS_KEY %}{{ lang('ACP_ASTRONET_ATLAS_KEY_SAVED') }}{% endif %}">
+			</dd>
+		</dl>
+
+		<dl>
+			<dt><label for="astronet_atlas_forum_id">{{ lang('ACP_ASTRONET_ATLAS_FORUM_ID') ~ lang('COLON') }}</label><br><span>{{ lang('ACP_ASTRONET_ATLAS_FORUM_ID_EXPLAIN') }}</span></dt>
+			<dd><input type="number" min="1" id="astronet_atlas_forum_id" name="astronet_atlas_forum_id" value="{{ FORUM_ID }}"></dd>
+		</dl>
+
+		<dl>
+			<dt><label for="astronet_atlas_interval">{{ lang('ACP_ASTRONET_ATLAS_INTERVAL') ~ lang('COLON') }}</label><br><span>{{ lang('ACP_ASTRONET_ATLAS_INTERVAL_EXPLAIN') }}</span></dt>
+			<dd><input type="number" min="60" step="60" id="astronet_atlas_interval" name="astronet_atlas_interval" value="{{ INTERVAL }}"> {{ lang('ACP_ASTRONET_ATLAS_SECONDS') }}</dd>
+		</dl>
+
+		<dl>
+			<dt><label for="astronet_atlas_lat">{{ lang('ACP_ASTRONET_ATLAS_LOCATION') ~ lang('COLON') }}</label><br><span>{{ lang('ACP_ASTRONET_ATLAS_LOCATION_EXPLAIN') }}</span></dt>
+			<dd>
+				<input type="text" class="inputbox autowidth" size="8" id="astronet_atlas_lat" name="astronet_atlas_lat" value="{{ LAT }}"> {{ lang('ACP_ASTRONET_ATLAS_LAT_UNIT') }}
+				<input type="text" class="inputbox autowidth" size="8" name="astronet_atlas_lon" value="{{ LON }}"> {{ lang('ACP_ASTRONET_ATLAS_LON_UNIT') }}
+			</dd>
+		</dl>
+	</fieldset>
+
+	<fieldset>
+		<legend>{{ lang('ACP_ASTRONET_ATLAS_STATUS') }}</legend>
+		<table class="table1 zebra-table">
+			<tbody>
+			{% for row in loops.stats %}
+				<tr><td>{{ row.LABEL }}</td><td style="text-align: right;"><strong>{{ row.COUNT }}</strong></td></tr>
+			{% endfor %}
+			</tbody>
+		</table>
+		<p>{{ lang('ACP_ASTRONET_ATLAS_LAST_RUN') ~ lang('COLON') }} {{ LAST_RUN }}</p>
+	</fieldset>
+
+	{% if S_RAN %}
+	<fieldset>
+		<legend>{{ lang('ACP_ASTRONET_ATLAS_RUN_LOG') }}</legend>
+		<pre style="white-space: pre-wrap;">{% for row in loops.run_log %}{{ row.LINE|e }}
+{% endfor %}</pre>
+	</fieldset>
+	{% endif %}
+
+	<fieldset class="submit-buttons">
+		<input class="button1" type="submit" id="submit" name="submit" value="{{ lang('SUBMIT') }}">&nbsp;
+		<input class="button2" type="submit" name="run_now" value="{{ lang('ACP_ASTRONET_ATLAS_RUN_NOW') }}">
+		{{ S_FORM_TOKEN }}
+	</fieldset>
+</form>
+
+{% include 'overall_footer.html' %}

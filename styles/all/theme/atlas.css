@@ -1,0 +1,122 @@
+/* Astronet Atlas */
+
+.atlas-title { margin-bottom: 4px; }
+.atlas-intro, .atlas-aka { margin: 0 0 12px; color: #536482; }
+.atlas-back { margin: 0 0 6px; }
+
+.atlas-wrap {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 280px;
+	gap: 12px;
+	align-items: start;
+}
+
+.atlas-sky {
+	position: relative;
+	width: 100%;
+	height: 72vh;
+	min-height: 480px;
+	background: #05070d;
+	border-radius: 7px;
+	overflow: hidden;
+}
+.atlas-sky-small { height: 380px; min-height: 0; }
+.atlas-sky.atlas-error {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: #c9d1e0;
+	padding: 20px;
+	text-align: center;
+}
+
+.atlas-side h3 { margin-top: 14px; }
+.atlas-side h3:first-of-type { margin-top: 8px; }
+.atlas-stats { font-weight: bold; margin: 0; }
+.atlas-hint, .atlas-muted { color: #8f8f8f; font-size: 0.95em; }
+.atlas-hint { margin: 0 0 4px; }
+.atlas-list { margin: 0 0 0 20px; padding: 0; line-height: 1.7; }
+
+.atlas-credit { margin-top: 10px; font-size: 0.9em; color: #8f8f8f; }
+
+/* Popup på kortet */
+.atlas-popup { width: 240px; }
+.atlas-popup img { display: block; width: 100%; height: auto; border-radius: 4px; margin-bottom: 6px; }
+.atlas-popup-meta { font-size: 12px; color: #444; }
+.atlas-popup-links { margin-top: 4px; font-size: 12px; }
+
+/* Objektsiden */
+.atlas-object-top {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 280px;
+	gap: 12px;
+	align-items: start;
+	margin-bottom: 14px;
+}
+.atlas-object-info dl { margin: 8px 0 0; }
+.atlas-object-info dt { font-weight: bold; margin-top: 8px; }
+.atlas-object-info dd { margin: 2px 0 0; }
+
+.atlas-gallery-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+}
+.atlas-labels-toggle[aria-pressed="true"] { background: #105289; color: #fff; }
+
+.atlas-gallery {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+	gap: 14px;
+	margin-top: 8px;
+}
+
+.atlas-card {
+	margin: 0;
+	background: #fff;
+	border: 1px solid #ccd4dd;
+	border-radius: 7px;
+	overflow: hidden;
+}
+.atlas-card.atlas-is-hidden { opacity: 0.55; }
+
+.atlas-img-wrap { position: relative; background: #05070d; line-height: 0; }
+.atlas-img-wrap img { width: 100%; height: auto; display: block; }
+
+.atlas-label {
+	display: none;
+	position: absolute;
+	transform: translate(-50%, -50%);
+	padding: 1px 5px;
+	font: 11px/1.4 sans-serif;
+	color: #9fc5e8;
+	background: rgba(5, 7, 13, 0.65);
+	border: 1px solid rgba(159, 197, 232, 0.6);
+	border-radius: 3px;
+	white-space: nowrap;
+	pointer-events: none;
+}
+.atlas-label-this { color: #ffe066; border-color: rgba(255, 224, 102, 0.8); font-weight: bold; }
+.atlas-show-labels .atlas-label { display: block; }
+
+.atlas-card figcaption { padding: 8px 10px 10px; line-height: 1.5; }
+.atlas-topic { display: block; font-weight: bold; margin: 4px 0 2px; }
+.atlas-byline, .atlas-tech { font-size: 0.95em; color: #536482; }
+.atlas-toggle { display: inline-block; margin-top: 4px; font-size: 0.9em; }
+
+.atlas-badge {
+	display: inline-block;
+	padding: 0 6px;
+	font-size: 0.85em;
+	border-radius: 3px;
+	background: #f6b26b;
+	color: #2a1a00;
+}
+.atlas-badge-field { background: #dbe6f2; color: #29425e; }
+.atlas-badge-hidden { background: #bbb; color: #222; }
+
+@media (max-width: 900px) {
+	.atlas-wrap, .atlas-object-top { grid-template-columns: 1fr; }
+	.atlas-sky { height: 60vh; min-height: 360px; }
+}

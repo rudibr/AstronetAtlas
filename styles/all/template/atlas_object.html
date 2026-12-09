@@ -1,0 +1,68 @@
+{% include 'overall_header.html' %}
+{% INCLUDECSS '@astronet_atlas/atlas.css' %}
+
+<p class="atlas-back"><a href="{{ U_ATLAS_MAP }}">« {{ lang('ASTRONET_ATLAS_BACK') }}</a></p>
+<h2 class="atlas-title">{{ OBJECT_NAME }}</h2>
+{% if OBJECT_OTHER %}<p class="atlas-aka">{{ lang('ASTRONET_ATLAS_AKA') }} {{ OBJECT_OTHER }}</p>{% endif %}
+
+<div class="atlas-object-top">
+	<div id="atlas-sky" class="atlas-sky atlas-sky-small"
+		data-url="{{ U_ATLAS_DATA }}"
+		data-object-url="{{ U_ATLAS_OBJECT }}"
+		data-lat="{{ ATLAS_LAT }}" data-lon="{{ ATLAS_LON }}"
+		data-focus-ra="{{ FOCUS_RA }}" data-focus-dec="{{ FOCUS_DEC }}"
+		data-focus-fov="{{ FOCUS_FOV }}" data-focus-ids="{{ FOCUS_IDS }}"></div>
+
+	<div class="atlas-object-info panel">
+		<div class="inner">
+			<p class="atlas-stats">{{ OBJECT_STATS }}</p>
+			<dl>
+				<dt>{{ lang('ASTRONET_ATLAS_POSITION') }}</dt>
+				<dd>{{ OBJECT_COORDS }}</dd>
+				<dt>{{ lang('ASTRONET_ATLAS_TONIGHT_ALT_LABEL') }}</dt>
+				<dd id="atlas-alt">–</dd>
+			</dl>
+		</div>
+	</div>
+</div>
+
+<div class="atlas-gallery-head">
+	<h3>{{ lang('ASTRONET_ATLAS_IMAGES') }}</h3>
+	<button type="button" class="button atlas-labels-toggle" aria-pressed="false">{{ lang('ASTRONET_ATLAS_TOGGLE_LABELS') }}</button>
+</div>
+
+<div class="atlas-gallery" id="atlas-gallery">
+	{% for img in loops.images %}
+	<figure class="atlas-card{% if img.S_HIDDEN %} atlas-is-hidden{% endif %}">
+		<div class="atlas-img-wrap">
+			<a href="{{ img.U_TOPIC }}"><img src="{{ img.IMG }}" alt="{{ img.TOPIC_TITLE }}" loading="lazy"></a>
+			{% for label in img.labels %}
+			<span class="atlas-label{% if label.S_THIS %} atlas-label-this{% endif %}" style="left: {{ label.X }}%; top: {{ label.Y }}%;">{{ label.NAME }}</span>
+			{% endfor %}
+		</div>
+		<figcaption>
+			{% if img.S_HIDDEN %}
+			<span class="atlas-badge atlas-badge-hidden">{{ lang('ASTRONET_ATLAS_HIDDEN_BADGE') }}</span>
+			{% elseif img.S_MAIN %}
+			<span class="atlas-badge">{{ lang('ASTRONET_ATLAS_MAIN') }}</span>
+			{% else %}
+			<span class="atlas-badge atlas-badge-field">{{ lang('ASTRONET_ATLAS_IN_FIELD') }}</span>
+			{% endif %}
+			<a href="{{ img.U_TOPIC }}" class="atlas-topic">{{ img.TOPIC_TITLE }}</a>
+			<div class="atlas-byline">{{ img.USER }} · {{ img.DATE }}</div>
+			<div class="atlas-tech">{{ img.FOV }} · {{ img.PIXSCALE }}</div>
+			{% if img.U_TOGGLE %}
+			<a class="atlas-toggle" href="{{ img.U_TOGGLE }}">{% if img.S_HIDDEN %}{{ lang('ASTRONET_ATLAS_SHOW') }}{% else %}{{ lang('ASTRONET_ATLAS_HIDE') }}{% endif %}</a>
+			{% endif %}
+		</figcaption>
+	</figure>
+	{% endfor %}
+</div>
+
+<p class="atlas-credit">{{ lang('ASTRONET_ATLAS_CREDIT') }}</p>
+
+<script type="application/json" id="atlas-i18n">{{ ATLAS_I18N }}</script>
+<script src="https://aladin.cds.unistra.fr/AladinLite/api/v3/latest/aladin.js" charset="utf-8"></script>
+{% INCLUDEJS '@astronet_atlas/js/atlas.js' %}
+
+{% include 'overall_footer.html' %}

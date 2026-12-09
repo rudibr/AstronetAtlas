@@ -1,0 +1,31 @@
+{% include 'overall_header.html' %}
+{% INCLUDECSS '@astronet_atlas/atlas.css' %}
+
+<h2 class="atlas-title">{{ lang('ASTRONET_ATLAS') }}</h2>
+<p class="atlas-intro">{{ lang('ASTRONET_ATLAS_INTRO') }}</p>
+
+<div class="atlas-wrap">
+	<div id="atlas-sky" class="atlas-sky"
+		data-url="{{ U_ATLAS_DATA }}"
+		data-object-url="{{ U_ATLAS_OBJECT }}"
+		data-lat="{{ ATLAS_LAT }}" data-lon="{{ ATLAS_LON }}"></div>
+
+	<aside class="atlas-side panel">
+		<div class="inner">
+			<p class="atlas-stats" id="atlas-stats"></p>
+			<h3>{{ lang('ASTRONET_ATLAS_TONIGHT') }}</h3>
+			<p class="atlas-hint">{{ lang('ASTRONET_ATLAS_TONIGHT_EXPLAIN') }}</p>
+			<ol class="atlas-list" id="atlas-tonight"></ol>
+			<h3>{{ lang('ASTRONET_ATLAS_TOP') }}</h3>
+			<ol class="atlas-list" id="atlas-top"></ol>
+		</div>
+	</aside>
+</div>
+
+<p class="atlas-credit">{{ lang('ASTRONET_ATLAS_CREDIT') }}</p>
+
+<script type="application/json" id="atlas-i18n">{{ ATLAS_I18N }}</script>
+<script src="https://aladin.cds.unistra.fr/AladinLite/api/v3/latest/aladin.js" charset="utf-8"></script>
+{% INCLUDEJS '@astronet_atlas/js/atlas.js' %}
+
+{% include 'overall_footer.html' %}

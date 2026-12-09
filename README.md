@@ -1,0 +1,210 @@
+# Astronet Atlas
+
+En phpBB 3.3-extension til [Astronet.dk](https://www.astronet.dk). Den platesolver medlemmernes egne
+deepsky-billeder via [nova.astrometry.net](https://nova.astrometry.net) og samler dem på ét fælles himmelkort.
+
+![Objektsiden for M 42 med medlemmets billede lagt på himlen](docs/objektside.png)
+*Objektsiden for M 42 i et testforum. Medlemmets billede er lagt på himlen ud fra sin WCS.*
+
+## Funktioner
+
+- **Himmelkort** (`/app.php/atlas`) bygget på [Aladin Lite](https://aladin.cds.unistra.fr/AladinLite/).
+  Det åbner med himlen lige over Danmark og viser en ramme for hvert billede, klikbare billeder og objektnavne.
+- **"Læg billedet på himlen":** Medlemmets billede projiceres præcis ind på sin plads, drejet efter sin WCS.
+- **Objektsider** (`/app.php/atlas/objekt/m42`) med galleri, objektnavne, der kan slås til og fra,
+  position og højde over Danmark i aften.
+- **"Oppe i aften"** og **"Mest fotograferet"** i sidekolonnen.
+- **Fotografen bestemmer:** Hvert medlem kan selv skjule sine billeder i atlasset.
+- **Ingen cronjobs på serveren:** Arbejdet køres af phpBB's indbyggede cron.
+- **Dansk og engelsk.**
+
+## Krav
+
+| | |
+|---|---|
+| phpBB | 3.3.x |
+| Database | MySQL eller MariaDB |
+| PHP | 7.1.3 eller nyere, med cURL (det har næsten alle webhoteller) |
+| Konto | En gratis konto på [nova.astrometry.net](https://nova.astrometry.net) til API-nøglen |
+
+Webhotellet skal kunne lave udgående HTTPS-forbindelser til nova.astrometry.net.
+
+## Installation
+
+### 1. Hent koden
+
+**Som zip:** Klik **Code › Download ZIP** her på GitHub, og pak filen ud. Du får en mappe,
+der hedder `AstronetAtlas-main`.
+
+**Med git** (hvis du har shell-adgang):
+```bash
+cd /sti/til/forum/ext
+mkdir -p astronet
+git clone https://github.com/rudibr/AstronetAtlas.git astronet/atlas
+```
+
+### 2. Læg filerne på plads
+
+phpBB finder kun extensionen, hvis den ligger i præcis denne mappe, med små bogstaver:
+
+```
+forum/
+└── ext/
+    └── astronet/
+        └── atlas/
+            ├── composer.json
+            ├── ext.php
+            ├── acp/
+            ├── config/
+            └── ...
+```
+
+Har du hentet zip-filen, gør du sådan:
+1. Opret mappen `ext/astronet/` på serveren, f.eks. med FileZilla.
+2. Upload **indholdet** af `AstronetAtlas-main` til `ext/astronet/atlas/`.
+3. Tjek, at filen ligger som `ext/astronet/atlas/composer.json`.
+
+> ⚠️ Den hyppigste fejl er at uploade selve mappen `AstronetAtlas-main`, så stien bliver
+> `ext/astronet/atlas/AstronetAtlas-main/composer.json` eller `ext/AstronetAtlas-main/...`.
+> Så dukker extensionen ikke op i ACP.
+
+### 3. Aktivér i ACP
+
+1. Log ind i **administrationskontrolpanelet (ACP)**.
+2. Gå til **Tilpas › Administrer udvidelser**.
+3. Find **Astronet Atlas** under *Deaktiverede udvidelser*, og klik **Aktivér**.
+
+Det opretter to databasetabeller (`phpbb_astronet_atlas_images` og `phpbb_astronet_atlas_objects`)
+og indstillingssiden.
+
+### 4. Hent en API-nøgle hos nova
+
+1. Gå til [nova.astrometry.net](https://nova.astrometry.net), og opret en gratis konto.
+   Den kan godt være en fælles Astronet-konto.
+2. Når du er logget ind, finder du nøglen under menupunktet **API**. Kopiér den.
+
+### 5. Indstil Astronet Atlas
+
+Gå til **ACP › Udvidelser › Astronet Atlas › Indstillinger**:
+
+| Indstilling | Hvad du skal gøre |
+|---|---|
+| **API-nøgle til nova.astrometry.net** | Indsæt nøglen. Feltet viser "Nøgle gemt", når den er gemt. Lad det stå tomt for at beholde den gemte nøgle. |
+| **Forum-id for Deepsky** | `80` (Astrofoto › Billeder › Deepsky) |
+| **Interval mellem kørsler** | `300` sekunder er fint |
+| **Observationssted** | Står til midt i Danmark (56,0° N / 10,5° Ø) og bruges til "Oppe i aften" |
+| **Aktivér platesolving** | Sæt til **Ja** |
+
+Tryk **Indsend**.
+
+### 6. Start første kørsel
+
+Tryk **Kør nu** nederst på samme side. Loggen viser, hvad der skete, f.eks.:
+
+```
+#1234: sendt til nova (submission 9876543)
+#1233: sendt til nova (submission 9876544)
+```
+
+Vent et par minutter, og tryk **Kør nu** igen. Nu burde du se:
+
+```
+#1234: solvet (RA 83.82, Dec -5.39), 3 objekter, hovedobjekt M 42
+```
+
+Herefter kører det hele af sig selv. Linket **Astronet Atlas** dukker op i menulinjen for alle,
+der må læse Deepsky-forummet.
+
+### 7. Tjek, at phpBB's cron er slået til
+
+Under **ACP › Generelt › Serverindstillinger** skal *Kør periodiske opgaver fra systemets cron*
+stå til **Nej**, hvilket er standard. Så kører phpBB sine baggrundsopgaver, når der er besøgende.
+
+## Sådan virker det
+
+**Hvilke billeder kommer med:**
+- Billeder, der er uploadet som vedhæftede filer i forum 80 (JPG/PNG mellem 30 KB og 15 MB).
+  Eksterne billedlinks kommer ikke med.
+- Kun fra **den bruger, der startede tråden**. Andres genbehandlinger i svarene kommer ikke med.
+- Kun synlige indlæg og tråde.
+
+**Rækkefølge og tempo:**
+- De **nyeste billeder først**, derefter baglæns gennem arkivet. Nye indlæg kommer altid forrest i køen.
+- Hver kørsel sender op til 2 nye billeder og tjekker op til 5, der venter på svar.
+  Med 5 minutters interval giver det cirka 24 billeder i timen, så længe der er besøgende.
+
+**Status i ACP:**
+
+| Status | Betydning |
+|---|---|
+| Venter på at blive sendt | Fundet i forummet, ikke sendt endnu |
+| Sendt, venter på svar fra nova | Ligger i nova's kø |
+| Solvet | På kortet |
+| Kunne ikke solves | nova fandt ingen løsning (f.eks. starless, meget tæt udsnit). Prøves ikke igen |
+| Tekniske fejl | Netværksfejl eller manglende fil. Prøves igen op til 3 gange |
+| Skjult af fotografen | Solvet, men skjult på fotografens ønske |
+
+## Privatliv
+
+Billederne uploades til nova.astrometry.net som **private**: de er ikke offentligt synlige, og
+kommerciel brug er ikke tilladt. Nogle oplysninger om et solve, f.eks. jobloggen, kan dog ses af alle, der
+kender job-id'et. Fortæl gerne medlemmerne om atlasset, før det slås til.
+
+Hver fotograf kan skjule sine billeder via **"Skjul mit billede i atlasset"** på objektsiden.
+Administratorer kan skjule alle billeder.
+
+## Fejlsøgning
+
+| Problem | Løsning |
+|---|---|
+| Astronet Atlas står ikke under *Administrer udvidelser* | Forkert mappe. Filen skal ligge som `ext/astronet/atlas/composer.json` (se trin 2). |
+| Knappen **Aktivér** mangler | Forummet kører ikke på MySQL/MariaDB, eller PHP mangler cURL. |
+| `Login fejlede: ... Connection timeout` | Serveren kan ikke nå nova. Åbn nova.astrometry.net i din egen browser: svarer den ikke, er nova nede (det sker), så vent. Svarer den, blokerer webhotellets firewall måske forbindelsen. |
+| `Login fejlede: ...` med en anden besked end timeout | Typisk en forkert API-nøgle. Kopiér den igen fra nova, og indsæt den på ny. |
+| Ingen billeder bliver fundet | Tjek forum-id, og at billederne er vedhæftet af trådstarteren. |
+| Linket mangler i menulinjen | Brugeren har ikke læseadgang til Deepsky-forummet. |
+| Kortet er gråt/sort | Baggrunden (DSS2) hentes fra CDS i Strasbourg. Prøv at genindlæse siden. |
+
+Når login fejler, stopper kørslen med det samme, før den rører billederne. Der bliver altså ikke brugt
+nogen forsøg, og ingen billeder bliver markeret som fejlet.
+
+## Opdatering
+
+1. Deaktivér extensionen under **Tilpas › Administrer udvidelser**. Vælg **ikke** *Slet data*.
+2. Overskriv filerne i `ext/astronet/atlas/` med den nye version.
+3. Aktivér igen.
+
+## Afinstallation
+
+- **Deaktivér** stopper alt, men data bliver liggende.
+- **Slet data** fjerner også tabellerne og indstillingerne. Billederne i forummet bliver ikke rørt.
+
+## Kendte begrænsninger
+
+- Udstyr (teleskop/kamera) bliver ikke læst ud af indlæggene endnu.
+- Objekter er dem, nova genkender (Messier, NGC, IC m.fl.).
+- Kun MySQL/MariaDB.
+
+## Tak til
+
+- [Astrometry.net](https://astrometry.net) for platesolving
+- [Aladin Lite](https://aladin.cds.unistra.fr/AladinLite/) fra CDS, Strasbourg, for himmelkortet
+- DSS2 for baggrundsbilledet
+
+## Licens
+
+[GNU General Public License v2](LICENSE), samme licens som phpBB.
+
+---
+
+## English summary
+
+**Astronet Atlas** is a phpBB 3.3 extension that plate-solves members' own deep-sky images through
+nova.astrometry.net and places them on a shared, interactive sky map (Aladin Lite), with per-object
+pages, a "visible tonight" list, and owner-controlled hiding. It uses phpBB's built-in cron, so no
+server cron jobs are needed. Danish and English language files are included.
+
+**Install:** place the files so that `ext/astronet/atlas/composer.json` exists, enable
+*Astronet Atlas* under **ACP › Customise › Manage extensions**, then open **ACP › Extensions ›
+Astronet Atlas**, enter your nova.astrometry.net API key, check the forum id, enable plate solving
+and press **Run now**. Requires phpBB 3.3, MySQL/MariaDB and PHP with cURL.

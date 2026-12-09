@@ -1,0 +1,45 @@
+services:
+    astronet.atlas.nova_client:
+        class: astronet\atlas\service\nova_client
+
+    astronet.atlas.solver:
+        class: astronet\atlas\service\solver
+        arguments:
+            - '@config'
+            - '@dbal.conn'
+            - '@astronet.atlas.nova_client'
+            - '%core.root_path%'
+            - '%core.table_prefix%'
+
+    astronet.atlas.cron.task.solve:
+        class: astronet\atlas\cron\task\solve
+        arguments:
+            - '@config'
+            - '@astronet.atlas.solver'
+        calls:
+            - [set_name, [astronet.atlas.cron.task.solve]]
+        tags:
+            - { name: cron.task }
+
+    astronet.atlas.controller:
+        class: astronet\atlas\controller\main
+        arguments:
+            - '@config'
+            - '@controller.helper'
+            - '@template'
+            - '@language'
+            - '@user'
+            - '@auth'
+            - '@request'
+            - '@dbal.conn'
+            - '%core.table_prefix%'
+
+    astronet.atlas.listener:
+        class: astronet\atlas\event\listener
+        arguments:
+            - '@config'
+            - '@controller.helper'
+            - '@template'
+            - '@auth'
+        tags:
+            - { name: event.listener }
