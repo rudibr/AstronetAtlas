@@ -7,14 +7,36 @@
 <div class="atlas-toolbar">
 	<button type="button" id="atlas-reset" class="button" title="{{ lang('ASTRONET_ATLAS_RESET_EXPLAIN') }}"><i class="icon fa-undo fa-fw" aria-hidden="true"></i> {{ lang('ASTRONET_ATLAS_RESET') }}</button>
 	<button type="button" id="atlas-heat-toggle" class="button atlas-heat-toggle" aria-pressed="true" title="{{ lang('ASTRONET_ATLAS_HEAT_LAYER_EXPLAIN') }}"><i class="icon fa-fire fa-fw" aria-hidden="true"></i> {{ lang('ASTRONET_ATLAS_HEAT_LAYER') }}</button>
+	<button type="button" id="atlas-const-toggle" class="button atlas-const-toggle" aria-pressed="false" title="{{ lang('ASTRONET_ATLAS_CONST_EXPLAIN') }}"><i class="icon fa-star-o fa-fw" aria-hidden="true"></i> {{ lang('ASTRONET_ATLAS_CONST') }}</button>
+	<select id="atlas-const-lang" class="atlas-const-lang" title="{{ lang('ASTRONET_ATLAS_CONST_LANG') }}" aria-label="{{ lang('ASTRONET_ATLAS_CONST_LANG') }}">
+		<option value="da">Dansk</option>
+		<option value="en">English</option>
+	</select>
 	<a class="button" href="{{ U_ATLAS_HEATMAP }}"><i class="icon fa-th fa-fw" aria-hidden="true"></i> {{ lang('ASTRONET_ATLAS_HEATMAP') }}</a>
 	<a class="button" href="{{ U_ATLAS_ABOUT }}"><i class="icon fa-info-circle fa-fw" aria-hidden="true"></i> {{ lang('ASTRONET_ATLAS_ABOUT') }}</a>
 </div>
+<form class="atlas-tools" id="atlas-search-form" autocomplete="off" onsubmit="return false;">
+	<label class="atlas-field">
+		<span>{{ lang('ASTRONET_ATLAS_SEARCH') }}</span>
+		<input type="search" id="atlas-search" class="inputbox" list="atlas-objects-list" placeholder="M42, NGC 7000, IC 1396 …">
+		<button type="submit" class="button"><i class="icon fa-search fa-fw" aria-hidden="true"></i></button>
+	</label>
+	<datalist id="atlas-objects-list"></datalist>
+	<label class="atlas-field">
+		<span>{{ lang('ASTRONET_ATLAS_FILTER') }}</span>
+		<input type="text" id="atlas-users" class="inputbox" list="atlas-users-list" placeholder="{{ lang('ASTRONET_ATLAS_FILTER_PLACEHOLDER') }}">
+	</label>
+	<datalist id="atlas-users-list"></datalist>
+	<span class="atlas-muted" id="atlas-filter-msg"></span>
+	<span class="atlas-search-msg" id="atlas-search-msg" aria-live="polite"></span>
+</form>
+
 
 <div class="atlas-wrap">
 	<div id="atlas-sky" class="atlas-sky"
 		data-url="{{ U_ATLAS_DATA }}"
 		data-object-url="{{ U_ATLAS_OBJECT }}"
+		data-const-url="{{ U_ATLAS_CONST }}" data-lang="{{ ATLAS_LANG }}"
 		data-lat="{{ ATLAS_LAT }}" data-lon="{{ ATLAS_LON }}"></div>
 
 	<aside class="atlas-side panel">

@@ -28,7 +28,8 @@
 	var PW = canvas.width - M.l - M.r, PH = canvas.height - M.t - M.b;
 	var ctx = canvas.getContext('2d');
 
-	var data = null;
+	var data = null;           // det, der tegnes (efter fotograf-filteret)
+	var allData = null;
 	var objects = [];
 	var view = { ra: 180, dec: 0, z: 1 };
 	var rendered = null;          // { view, heat (lærred), counts }
@@ -174,8 +175,13 @@
 		});
 	}
 
-	function colour(v) {
-		return [34 + 221 * Math.pow(v, 0.75), 3 + 30 * v * v, 3 + 16 * v * v];
+	var ALPHA = 0.15;                       // samme gennemsigtighed pr. billede som heat-laget på himmelkortet
+	var BG = [8, 9, 14], RED = [255, 35, 20];
+
+	/** n billeder oven på hinanden -> farve. 1 billede = svag rød, mange = mættet rød. */
+	function colourFor(n) {
+		var a = n > 0 ? 1 - Math.pow(1 - ALPHA, n) : 0;
+		return [BG[0] + (RED[0] - BG[0]) * a, BG[1] + (RED[1] - BG[1]) * a, BG[2] + (RED[2] - BG[2]) * a];
 	}
 
 	function accumulate(v) {
@@ -215,25 +221,16 @@
 			globalMax = Math.max(1, maxCount);
 		}
 
-		var core = blurred(acc, 1.2);
-		var near = blurred(acc, 7);     // tæt skær
-		var wide = blurred(acc, 22);    // bredt, svagt skær
+		var core = blurred(acc, 0.7);   // kun en smule udglatning af kanterne
 
 		var heat = document.createElement('canvas');
 		heat.width = AW;
 		heat.height = AH;
 		var hctx = heat.getContext('2d');
 		var out = hctx.createImageData(AW, AH);
-		var px = out.data, logMax = Math.log(1 + globalMax);
+		var px = out.data;
 		for (i = 0; i < AW * AH; i++) {
-			var c = core[i * 4] / UNIT;
-			var vv = c > 0.02 ? Math.log(1 + c) / logMax : 0;
-			// Skær, der aftager jævnt væk fra feltet (ingen hård kant)
-			var g1 = Math.min(1, near[i * 4] / UNIT);
-			var g2 = Math.min(1, wide[i * 4] / UNIT);
-			var glow = 0.55 * Math.pow(g1, 0.8) + 0.3 * Math.pow(g2, 0.7);
-			vv = Math.min(1, Math.max(vv, glow));
-			var col = colour(vv);
+			var col = colourFor(core[i * 4] / UNIT);
 			px[i * 4] = col[0];
 			px[i * 4 + 1] = col[1];
 			px[i * 4 + 2] = col[2];
@@ -347,7 +344,7 @@
 	}
 
 	function clearCanvas() {
-		ctx.fillStyle = '#0b0202';
+		ctx.fillStyle = '#05060a';
 		ctx.fillRect(0, 0, canvas.width, canvas.height);
 	}
 
@@ -375,7 +372,7 @@
 		ctx.beginPath();
 		ctx.rect(M.l, M.t, PW, PH);
 		ctx.clip();
-		ctx.fillStyle = 'rgb(34,3,3)';
+		ctx.fillStyle = 'rgb(' + BG.join(',') + ')';
 		ctx.fillRect(M.l, M.t, PW, PH);
 		ctx.drawImage(rendered.heat, x, y, w, h);
 		ctx.restore();
@@ -546,6 +543,84 @@
 			'&dec=' + (obj ? obj.dec : s.dec).toFixed(3) + '&fov=' + fov.toFixed(1);
 	}
 
+	// ------------------------------------------------------------ fotograf-filter og søgning
+
+	function parseUsers(str) {
+		return String(str || '').split(',').map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean);
+	}
+
+	function applyFilter() {
+		var input = document.getElementById('atlas-users');
+		var terms = parseUsers(input ? input.value : '');
+		var imgs = !terms.length ? allData.images : allData.images.filter(function (img) {
+			var u = String(img.user || '').toLowerCase();
+			return terms.some(function (term) { return u.indexOf(term) >= 0; });
+		});
+		data = { images: imgs, objects: allData.objects };
+		var msg = document.getElementById('atlas-filter-msg');
+		if (msg) {
+			msg.textContent = terms.length ? fmt(t('FILTER_SHOWING'), imgs.length, allData.images.length) : '';
+		}
+		draw();
+		legend();
+	}
+
+	function slugOf(str) {
+		return String(str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+	}
+
+	function setupTools() {
+		var input = document.getElementById('atlas-users');
+		if (input) {
+			var q = new URLSearchParams(window.location.search);
+			if (q.has('users')) {
+				input.value = q.get('users');
+			}
+			var list = document.getElementById('atlas-users-list'), names = {};
+			allData.images.forEach(function (img) { names[img.user] = true; });
+			Object.keys(names).sort(function (a, b) { return a.localeCompare(b); }).forEach(function (n) {
+				var o = document.createElement('option');
+				o.value = n;
+				if (list) { list.appendChild(o); }
+			});
+			var timer = null;
+			input.addEventListener('input', function () {
+				clearTimeout(timer);
+				timer = setTimeout(applyFilter, 350);
+			});
+		}
+		var form = document.getElementById('atlas-search-form');
+		var search = document.getElementById('atlas-search');
+		var msg = document.getElementById('atlas-search-msg');
+		var olist = document.getElementById('atlas-objects-list');
+		if (olist) {
+			allData.objects.slice().sort(function (a, b) { return b.n - a.n; }).forEach(function (o) {
+				var opt = document.createElement('option');
+				opt.value = o.name;
+				olist.appendChild(opt);
+			});
+		}
+		if (form && search) {
+			form.addEventListener('submit', function (e) {
+				e.preventDefault();
+				var slug = slugOf(search.value), hit = null;
+				allData.objects.forEach(function (o) {
+					if (!hit && (o.slug === slug || slugOf(o.name) === slug)) { hit = o; }
+				});
+				if (!slug) {
+					msg.textContent = t('SEARCH_EMPTY');
+				} else if (hit) {
+					view = clampView({ ra: hit.ra, dec: hit.dec, z: 12 });
+					schedule(0);
+					msg.innerHTML = fmt(t('SEARCH_FOUND').replace(/[&<>]/g, ''), '<a href="' +
+						cfg.objectUrl.replace('slugx', encodeURIComponent(hit.slug)) + '">' + hit.name.replace(/[&<>"]/g, '') + '</a>', hit.n);
+				} else {
+					msg.textContent = fmt(t('SEARCH_UNKNOWN'), search.value);
+				}
+			});
+		}
+	}
+
 	// ------------------------------------------------------------ farveskala og start
 
 	function legend() {
@@ -553,7 +628,7 @@
 		if (leg) {
 			var lctx = leg.getContext('2d');
 			for (var k = 0; k < leg.width; k++) {
-				var cc = colour(k / (leg.width - 1));
+				var cc = colourFor(1 + (globalMax - 1) * k / (leg.width - 1));
 				lctx.fillStyle = 'rgb(' + Math.round(cc[0]) + ',' + Math.round(cc[1]) + ',' + Math.round(cc[2]) + ')';
 				lctx.fillRect(k, 0, 1, leg.height);
 			}
@@ -566,7 +641,9 @@
 		if (stats) {
 			var users = {};
 			data.images.forEach(function (im) { users[im.uid] = true; });
-			stats.textContent = fmt(t('STATS_JS'), data.images.length, data.objects.length, Object.keys(users).length);
+			var mains = {};
+			data.images.forEach(function (im) { if (im.mainSlug) { mains[im.mainSlug] = true; } });
+			stats.textContent = fmt(t('STATS_JS'), data.images.length, Object.keys(mains).length, Object.keys(users).length);
 		}
 	}
 
@@ -578,11 +655,11 @@
 			return r.json();
 		})
 		.then(function (d) {
-			data = d;
+			allData = d;
 			objects = d.objects || [];
-			data.images.forEach(prepare);
-			draw();
-			legend();
+			allData.images.forEach(prepare);
+			setupTools();
+			applyFilter();
 		})
 		.catch(function (err) {
 			ctx.fillStyle = '#ccc';

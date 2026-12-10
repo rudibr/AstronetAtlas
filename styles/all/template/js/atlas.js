@@ -28,6 +28,11 @@
 	var start = null;          // startvisning, som "Nulstil" går tilbage til
 	var overlayNames = [];     // billeder lagt på himlen, som "Nulstil" fjerner
 	var popup = null;
+	var allData = null;        // alt fra data.json
+	var shown = null;          // det, der vises efter fotograf-filteret: { images, objects }
+	var layers = [];           // Aladin-lag, der genopbygges, når filteret ændres
+	var focus = false;
+	var focusIds = {};
 
 	// -------------------------------------------------------------- hjælpere
 
@@ -92,11 +97,19 @@
 	}
 
 	function buildSidebar(data) {
+		['atlas-tonight', 'atlas-top'].forEach(function (id) {
+			var el = document.getElementById(id);
+			if (el) {
+				el.innerHTML = '';
+			}
+		});
 		var stats = document.getElementById('atlas-stats');
 		if (stats) {
 			var users = {};
 			data.images.forEach(function (img) { users[img.uid] = true; });
-			stats.textContent = fmt(t('STATS_JS'), data.images.length, data.objects.length, Object.keys(users).length);
+			// Objekter = hovedobjekter (samme tælling med og uden fotograf-filter)
+			var mains = data.objects.filter(function (o) { return o.main > 0; }).length;
+			stats.textContent = fmt(t('STATS_JS'), data.images.length, mains, Object.keys(users).length);
 		}
 
 		var when = tonight();
@@ -344,11 +357,339 @@
 		}
 	}
 
-	function initSky(data) {
-		var focus = !!cfg.focusRa;
-		var focusIds = {};
+	// -------------------------------------------------------------- fotograf-filter
+
+	/** "Rudi, Anders" -> ['rudi', 'anders'] */
+	function parseUsers(str) {
+		return String(str || '').split(',').map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean);
+	}
+
+	/** Billeder og objekter for de valgte fotografer (delvist navn er nok: "rudi" finder "Rudi Bjørn") */
+	function applyUserFilter(data, terms) {
+		if (!terms.length) {
+			return { images: data.images, objects: data.objects };
+		}
+		var imgs = data.images.filter(function (img) {
+			var u = String(img.user || '').toLowerCase();
+			return terms.some(function (term) { return u.indexOf(term) >= 0; });
+		});
+		var bySlug = {};
+		data.objects.forEach(function (o) { bySlug[o.slug] = o; });
+		var counts = {};
+		imgs.forEach(function (img) {
+			if (img.mainSlug && bySlug[img.mainSlug]) {
+				counts[img.mainSlug] = (counts[img.mainSlug] || 0) + 1;
+			}
+		});
+		var objs = Object.keys(counts).map(function (slug) {
+			var o = bySlug[slug];
+			return { slug: slug, name: o.name, ra: o.ra, dec: o.dec, n: counts[slug], main: counts[slug] };
+		});
+		return { images: imgs, objects: objs };
+	}
+
+	function currentTerms() {
+		var input = document.getElementById('atlas-users');
+		return parseUsers(input ? input.value : '');
+	}
+
+	function refresh() {
+		var terms = currentTerms();
+		shown = applyUserFilter(allData, terms);
+		buildSidebar(shown);
+		if (aladin) {
+			buildLayers();
+		}
+		var msg = document.getElementById('atlas-filter-msg');
+		if (msg) {
+			msg.textContent = terms.length ? fmt(t('FILTER_SHOWING'), shown.images.length, allData.images.length) : '';
+		}
+		// Filteret i adressen, så visningen kan deles
+		try {
+			var url = new URL(window.location.href);
+			if (terms.length) {
+				url.searchParams.set('users', document.getElementById('atlas-users').value.trim());
+			} else {
+				url.searchParams.delete('users');
+			}
+			window.history.replaceState(null, '', url.toString());
+		} catch (e) { /* ældre browser: ignoreres */ }
+	}
+
+	function setupFilter() {
+		var input = document.getElementById('atlas-users');
+		if (!input) {
+			return;
+		}
+		var q = new URLSearchParams(window.location.search);
+		if (q.has('users')) {
+			input.value = q.get('users');
+		}
+		// Forslag: alle fotografer i atlasset
+		var list = document.getElementById('atlas-users-list');
+		if (list) {
+			var names = {};
+			allData.images.forEach(function (img) { names[img.user] = true; });
+			Object.keys(names).sort(function (a, b) { return a.localeCompare(b); }).forEach(function (n) {
+				var o = document.createElement('option');
+				o.value = n;
+				list.appendChild(o);
+			});
+		}
+		var timer = null;
+		input.addEventListener('input', function () {
+			clearTimeout(timer);
+			timer = setTimeout(refresh, 350);
+		});
+	}
+
+	// -------------------------------------------------------------- objektsøgning
+
+	function slugOf(str) {
+		return String(str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+	}
+
+	function searchMsg(html) {
+		var el = document.getElementById('atlas-search-msg');
+		if (el) {
+			el.innerHTML = html;
+		}
+	}
+
+	function search(query) {
+		query = String(query || '').trim();
+		if (!query || !aladin) {
+			searchMsg(query ? '' : esc(t('SEARCH_EMPTY')));
+			return;
+		}
+		closePopup();
+		var slug = slugOf(query);
+		var hit = null;
+		allData.objects.forEach(function (o) {
+			if (!hit && (o.slug === slug || slugOf(o.name) === slug)) {
+				hit = o;
+			}
+		});
+		if (hit) {
+			aladin.setFoV(2);
+			aladin.gotoRaDec(hit.ra, hit.dec);
+			searchMsg(fmt(esc(t('SEARCH_FOUND')), '<a href="' + esc(objectUrl(hit.slug)) + '">' + esc(hit.name) + '</a>', hit.n));
+			return;
+		}
+		// Ikke i atlasset: slå navnet op hos CDS (Sesame), så man i det mindste kommer det rigtige sted hen
+		aladin.gotoObject(query, {
+			success: function () {
+				aladin.setFoV(2);
+				searchMsg(fmt(esc(t('SEARCH_NOT_IN_ATLAS')), esc(query)));
+			},
+			error: function () {
+				searchMsg(fmt(esc(t('SEARCH_UNKNOWN')), esc(query)));
+			}
+		});
+	}
+
+	function setupSearch() {
+		var form = document.getElementById('atlas-search-form');
+		var input = document.getElementById('atlas-search');
+		if (!form || !input) {
+			return;
+		}
+		var list = document.getElementById('atlas-objects-list');
+		if (list) {
+			allData.objects.slice().sort(function (a, b) { return b.n - a.n; }).forEach(function (o) {
+				var opt = document.createElement('option');
+				opt.value = o.name;
+				list.appendChild(opt);
+			});
+		}
+		form.addEventListener('submit', function (e) {
+			e.preventDefault();
+			search(input.value);
+		});
+	}
+
+	// -------------------------------------------------------------- stjernebilleder
+
+	var CONST_KEY = 'astronetAtlasConst';
+	var CONST_LANG_KEY = 'astronetAtlasConstLang';
+	var constData = null;
+	var constLines = null;
+	var constLabels = null;
+	var constRank = 0;
+
+	function store(key, value) {
+		try {
+			if (value === undefined) {
+				return window.localStorage.getItem(key);
+			}
+			window.localStorage.setItem(key, value);
+		} catch (e) { /* privat tilstand o.l. */ }
+		return null;
+	}
+
+	function constLang() {
+		var sel = document.getElementById('atlas-const-lang');
+		return sel ? sel.value : (cfg.lang || 'en');
+	}
+
+	/** Hvor mange navne der vises: kun de store ved hele himlen, alle når man zoomer ind */
+	function rankFor(fov) {
+		return fov > 120 ? 1 : fov > 60 ? 2 : 3;
+	}
+
+	function drawConstLabels() {
+		if (!aladin || !constData) {
+			return;
+		}
+		if (constLabels) {
+			aladin.removeOverlay(constLabels);
+		}
+		var lang = constLang();
+		constRank = rankFor(aladin.getFov()[0]);
+		constLabels = A.catalog({
+			name: t('LAYER_CONST'), shape: 'circle', sourceSize: 2, color: 'rgba(140, 175, 255, 0.0)',
+			displayLabel: true, labelColumn: 'n', labelColor: 'rgba(160, 190, 255, 0.9)', labelFont: '13px sans-serif'
+		});
+		aladin.addCatalog(constLabels);
+		constLabels.addSources(constData.filter(function (c) { return c.rank <= constRank; }).map(function (c) {
+			return A.source(c.ra, c.dec, { n: lang === 'da' ? c.da : c.en });
+		}));
+	}
+
+	function drawConst() {
+		if (!aladin || !constData) {
+			return;
+		}
+		if (!constLines) {
+			constLines = A.graphicOverlay({ name: t('LAYER_CONST'), color: 'rgba(120, 160, 255, 0.55)', lineWidth: 1.2 });
+			aladin.addOverlay(constLines);
+			constData.forEach(function (c) {
+				c.lines.forEach(function (seg) {
+					if (seg.length >= 2) {
+						constLines.add(A.polyline(seg));
+					}
+				});
+			});
+		}
+		drawConstLabels();
+	}
+
+	function setConst(on) {
+		var btn = document.getElementById('atlas-const-toggle');
+		if (btn) {
+			btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+		}
+		store(CONST_KEY, on ? 'on' : 'off');
+		if (!aladin) {
+			return;
+		}
+		if (!on) {
+			if (constLines) { constLines.hide(); }
+			if (constLabels) { constLabels.hide(); }
+			return;
+		}
+		if (constData) {
+			if (constLines) { constLines.show(); }
+			drawConstLabels();
+			return;
+		}
+		fetch(cfg.constUrl, { credentials: 'same-origin' })
+			.then(function (r) { return r.json(); })
+			.then(function (d) {
+				constData = d.constellations || [];
+				drawConst();
+			})
+			.catch(function (err) {
+				if (window.console) {
+					console.error('Astronet Atlas: stjernebilleder', err);
+				}
+			});
+	}
+
+	function setupConst() {
+		var btn = document.getElementById('atlas-const-toggle');
+		var sel = document.getElementById('atlas-const-lang');
+		if (sel) {
+			sel.value = store(CONST_LANG_KEY) || cfg.lang || 'en';
+			sel.addEventListener('change', function () {
+				store(CONST_LANG_KEY, sel.value);
+				if (btn && btn.getAttribute('aria-pressed') === 'true') {
+					drawConstLabels();
+				}
+			});
+		}
+		if (btn) {
+			btn.addEventListener('click', function () {
+				setConst(btn.getAttribute('aria-pressed') !== 'true');
+			});
+		}
+	}
+
+	// -------------------------------------------------------------- kortet og lagene
+
+	/** Billedlagene (heat, rammer, centre, objektnavne) for det, filteret viser */
+	function buildLayers() {
+		layers.forEach(function (l) { aladin.removeOverlay(l); });
+		layers = [];
+		images = shown.images;
+
+		// Heat-lag: hvert felt fyldes halvgennemsigtigt rødt, så overlap bliver rødere. Lægges under rammerne.
+		heatLayer = A.graphicOverlay({ name: t('LAYER_HEAT'), color: 'rgba(0,0,0,0)', lineWidth: 1 });
+		aladin.addOverlay(heatLayer);
+		layers.push(heatLayer);
+		images.forEach(function (img) {
+			var pts = heatOutline(img);
+			if (pts && pts.length >= 3) {
+				heatLayer.add(A.polygon(pts.map(function (p) { return [p[0], p[1]]; }),
+					{ fill: true, fillColor: 'rgba(255, 35, 20, 0.15)', color: 'rgba(0,0,0,0)' }));
+			}
+		});
+		setHeat(heatWanted());
+
+		// Billedrammer
+		var frames = A.graphicOverlay({ color: COLOR_IMG, lineWidth: 1.5, name: t('LAYER_FOOTPRINTS') });
+		aladin.addOverlay(frames);
+		layers.push(frames);
+		var focusFrames = A.graphicOverlay({ color: COLOR_FOCUS, lineWidth: 2.5, name: t('LAYER_FOOTPRINTS') + ' ★' });
+		if (focus) {
+			aladin.addOverlay(focusFrames);
+			layers.push(focusFrames);
+		}
+		images.forEach(function (img) {
+			if (img.c && img.c.length === 4) {
+				(focusIds[img.id] ? focusFrames : frames).add(A.polygon(img.c));
+			}
+		});
+
+		// Billedcentre (klik håndteres af popuppen)
+		var cat = A.catalog({ name: t('LAYER_IMAGES'), sourceSize: 12, color: COLOR_IMG, shape: 'circle' });
+		aladin.addCatalog(cat);
+		layers.push(cat);
+		cat.addSources(images.map(function (img) {
+			return A.source(img.ra, img.dec, { id: img.id });
+		}));
+
+		// Objektnavne: klik åbner objektsiden
+		var objCat = A.catalog({
+			name: t('LAYER_OBJECTS'), sourceSize: 8, color: COLOR_OBJ, shape: 'square',
+			displayLabel: true, labelColumn: 'name', labelColor: COLOR_OBJ, labelFont: '12px sans-serif',
+			onClick: function (source) {
+				if (source && source.data && source.data.slug) {
+					window.location.href = objectUrl(source.data.slug);
+				}
+			}
+		});
+		aladin.addCatalog(objCat);
+		layers.push(objCat);
+		objCat.addSources(shown.objects.filter(function (o) { return o.main > 0; }).map(function (o) {
+			return A.source(o.ra, o.dec, { name: o.name, slug: o.slug });
+		}));
+	}
+
+	function initSky() {
+		focus = !!cfg.focusRa;
 		(cfg.focusIds || '').split(',').forEach(function (id) { if (id) { focusIds[id] = true; } });
-		images = data.images;
+		allData.images.forEach(function (img) { byId[img.id] = img; });
 
 		// Startvisning: objektet (objektside), en position fra adressen (fx fra heatmap) eller zenit over Danmark nu
 		var q = new URLSearchParams(window.location.search);
@@ -389,53 +730,17 @@
 			}
 		});
 
-		// Heat-lag: hvert felt fyldes halvgennemsigtigt rødt, så overlap bliver rødere. Lægges under rammerne.
-		heatLayer = A.graphicOverlay({ name: t('LAYER_HEAT'), color: 'rgba(0,0,0,0)', lineWidth: 1 });
-		aladin.addOverlay(heatLayer);
-		data.images.forEach(function (img) {
-			var pts = heatOutline(img);
-			if (pts && pts.length >= 3) {
-				heatLayer.add(A.polygon(pts.map(function (p) { return [p[0], p[1]]; }),
-					{ fill: true, fillColor: 'rgba(255, 35, 20, 0.15)', color: 'rgba(0,0,0,0)' }));
+		// Stjernebilledernes navne tyndes ud ved hele himlen
+		aladin.on('zoomChanged', function (fov) {
+			var on = document.getElementById('atlas-const-toggle');
+			if (constData && on && on.getAttribute('aria-pressed') === 'true' && rankFor(fov) !== constRank) {
+				drawConstLabels();
 			}
 		});
-		setHeat(heatWanted());
 
-		// Billedrammer
-		var frames = A.graphicOverlay({ color: COLOR_IMG, lineWidth: 1.5, name: t('LAYER_FOOTPRINTS') });
-		aladin.addOverlay(frames);
-		var focusFrames = A.graphicOverlay({ color: COLOR_FOCUS, lineWidth: 2.5, name: t('LAYER_FOOTPRINTS') + ' ★' });
-		if (focus) {
-			aladin.addOverlay(focusFrames);
+		if (store(CONST_KEY) === 'on') {
+			setConst(true);
 		}
-		data.images.forEach(function (img) {
-			byId[img.id] = img;
-			if (img.c && img.c.length === 4) {
-				(focusIds[img.id] ? focusFrames : frames).add(A.polygon(img.c));
-			}
-		});
-
-		// Billedcentre (klik håndteres af popuppen ovenfor)
-		var cat = A.catalog({ name: t('LAYER_IMAGES'), sourceSize: 12, color: COLOR_IMG, shape: 'circle' });
-		aladin.addCatalog(cat);
-		cat.addSources(data.images.map(function (img) {
-			return A.source(img.ra, img.dec, { id: img.id });
-		}));
-
-		// Objektnavne: klik åbner objektsiden
-		var objCat = A.catalog({
-			name: t('LAYER_OBJECTS'), sourceSize: 8, color: COLOR_OBJ, shape: 'square',
-			displayLabel: true, labelColumn: 'name', labelColor: COLOR_OBJ, labelFont: '12px sans-serif',
-			onClick: function (source) {
-				if (source && source.data && source.data.slug) {
-					window.location.href = objectUrl(source.data.slug);
-				}
-			}
-		});
-		aladin.addCatalog(objCat);
-		objCat.addSources(data.objects.filter(function (o) { return o.main > 0; }).map(function (o) {
-			return A.source(o.ra, o.dec, { name: o.name, slug: o.slug });
-		}));
 	}
 
 	// -------------------------------------------------------------- objektsidens galleri
@@ -496,10 +801,18 @@
 			return r.json();
 		})
 		.then(function (data) {
-			buildSidebar(data);
+			allData = data;
+			setupFilter();
+			setupSearch();
+			setupConst();
+			shown = applyUserFilter(allData, currentTerms());
+			buildSidebar(shown);
 			return waitForAladin()
 				.then(function () { return A.init; })
-				.then(function () { initSky(data); });
+				.then(function () {
+					initSky();
+					refresh();
+				});
 		})
 		.catch(function (err) {
 			root.classList.add('atlas-error');

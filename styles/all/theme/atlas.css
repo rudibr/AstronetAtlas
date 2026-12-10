@@ -44,6 +44,16 @@
 .atlas-toolbar .button { display: inline-flex; align-items: center; gap: 4px; }
 .atlas-heat-toggle[aria-pressed="true"] { background: #b3140c; border-color: #8a0f09; color: #fff; }
 .atlas-heat-toggle[aria-pressed="true"] .icon { color: #ffd2c8; }
+.atlas-const-toggle[aria-pressed="true"] { background: #2c4f9e; border-color: #213c7a; color: #fff; }
+.atlas-const-lang { height: 26px; padding: 0 4px; }
+
+/* Søgning og fotograf-filter */
+.atlas-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 8px; }
+.atlas-field { display: inline-flex; align-items: center; gap: 6px; font-weight: bold; }
+.atlas-field .inputbox { width: 210px; font-weight: normal; }
+.atlas-field .button { padding: 2px 6px; }
+.atlas-search-msg { flex-basis: 100%; min-height: 1.2em; color: #536482; }
+.atlas-search-msg:empty { display: none; }
 
 /* Popup ved klik på en billedramme */
 .atlas-skypop {
@@ -161,7 +171,7 @@
 }
 
 /* Heatmap */
-.atlas-heat-wrap { position: relative; background: #0b0202; border-radius: 7px; padding: 8px; }
+.atlas-heat-wrap { position: relative; background: #05060a; border-radius: 7px; padding: 8px; }
 .atlas-heat-canvas { display: block; width: 100%; height: auto; cursor: grab; touch-action: none; }
 .atlas-heat-canvas.atlas-heat-dragging { cursor: grabbing; }
 .atlas-heat-controls {
