@@ -8,7 +8,7 @@
 {% endif %}
 
 <div class="successbox notice">
-	<p>{{ lang('ACP_ASTRONET_ATLAS_PRIVACY') }}</p>
+	<p>{% if S_IS_NOVA %}{{ lang('ACP_ASTRONET_ATLAS_PRIVACY') }}{% else %}{{ lang('ACP_ASTRONET_ATLAS_PRIVACY_OWN', API_URL) }}{% endif %}</p>
 </div>
 
 <form id="astronet_atlas" method="post" action="{{ U_ACTION }}">
@@ -22,6 +22,11 @@
 				<label><input type="radio" class="radio" id="astronet_atlas_enabled" name="astronet_atlas_enabled" value="1"{% if ENABLED %} checked="checked"{% endif %}> {{ lang('YES') }}</label>
 				<label><input type="radio" class="radio" name="astronet_atlas_enabled" value="0"{% if not ENABLED %} checked="checked"{% endif %}> {{ lang('NO') }}</label>
 			</dd>
+		</dl>
+
+		<dl>
+			<dt><label for="astronet_atlas_api_url">{{ lang('ACP_ASTRONET_ATLAS_API_URL') ~ lang('COLON') }}</label><br><span>{{ lang('ACP_ASTRONET_ATLAS_API_URL_EXPLAIN') }}</span></dt>
+			<dd><input type="url" class="inputbox" id="astronet_atlas_api_url" name="astronet_atlas_api_url" size="40" value="{{ API_URL }}" placeholder="https://nova.astrometry.net"></dd>
 		</dl>
 
 		<dl>

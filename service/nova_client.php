@@ -12,10 +12,22 @@ namespace astronet\atlas\service;
  */
 class nova_client
 {
-	const BASE = 'https://nova.astrometry.net';
+	const DEFAULT_URL = 'https://nova.astrometry.net';
+
+	/** @var string */
+	protected $base = self::DEFAULT_URL;
 
 	/** @var string|null */
 	protected $session;
+
+	/**
+	 * Adressen på solver-serveren: nova.astrometry.net eller en egen installation.
+	 */
+	public function set_base_url($url)
+	{
+		$url = rtrim(trim((string) $url), '/');
+		$this->base = ($url !== '') ? $url : self::DEFAULT_URL;
+	}
 
 	public function login($api_key)
 	{
@@ -100,7 +112,7 @@ class nova_client
 	 */
 	protected function request($path, $post = null, $timeout = 20, $raw = false)
 	{
-		$ch = curl_init(self::BASE . $path);
+		$ch = curl_init($this->base . $path);
 		curl_setopt_array($ch, [
 			CURLOPT_RETURNTRANSFER => true,
 			CURLOPT_FOLLOWLOCATION => true,

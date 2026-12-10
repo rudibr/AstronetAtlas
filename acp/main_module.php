@@ -43,6 +43,20 @@ class main_module
 
 			if ($request->is_set_post('submit'))
 			{
+				$api_url = rtrim(trim($request->variable('astronet_atlas_api_url', '')), '/');
+				if ($api_url === '')
+				{
+					$api_url = \astronet\atlas\service\nova_client::DEFAULT_URL;
+				}
+				if (!preg_match('~^https?://[a-z0-9.\-]+(:\d+)?(/[\w\-./%]*)?$~i', $api_url))
+				{
+					$errors[] = $language->lang('ACP_ASTRONET_ATLAS_URL_INVALID');
+				}
+				else
+				{
+					$config->set('astronet_atlas_api_url', $api_url);
+				}
+
 				$api_key = trim($request->variable('astronet_atlas_api_key', ''));
 				if ($api_key !== '')
 				{
@@ -100,6 +114,8 @@ class main_module
 			'S_RAN'           => (bool) $run_log,
 			'ENABLED'         => (bool) $config['astronet_atlas_enabled'],
 			'S_HAS_KEY'       => (string) $config['astronet_atlas_api_key'] !== '',
+			'API_URL'         => (string) $config['astronet_atlas_api_url'],
+			'S_IS_NOVA'       => stripos((string) $config['astronet_atlas_api_url'], 'nova.astrometry.net') !== false,
 			'FORUM_ID'        => (int) $config['astronet_atlas_forum_id'],
 			'INTERVAL'        => (int) $config['astronet_atlas_interval'],
 			'LAT'             => $config['astronet_atlas_lat'],

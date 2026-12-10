@@ -68,6 +68,7 @@ class solver
 		$this->log = [];
 		try
 		{
+			$this->nova->set_base_url((string) $this->config['astronet_atlas_api_url']);
 			$this->nova->login((string) $this->config['astronet_atlas_api_key']);
 		}
 		catch (\Exception $e)
