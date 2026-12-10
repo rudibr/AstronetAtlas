@@ -42,6 +42,8 @@
 /* Værktøjslinje over kortet */
 .atlas-toolbar { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 8px; }
 .atlas-toolbar .button { display: inline-flex; align-items: center; gap: 4px; }
+.atlas-heat-toggle[aria-pressed="true"] { background: #b3140c; border-color: #8a0f09; color: #fff; }
+.atlas-heat-toggle[aria-pressed="true"] .icon { color: #ffd2c8; }
 
 /* Popup ved klik på en billedramme */
 .atlas-skypop {

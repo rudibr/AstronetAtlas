@@ -14,8 +14,9 @@ deepsky-billeder via [nova.astrometry.net](https://nova.astrometry.net) og samle
 - **Objektsider** (`/app.php/atlas/objekt/m42`) med galleri, objektnavne, der kan slås til og fra,
   position og højde over Danmark i aften.
 - **Klik på en billedramme** på kortet: En popup viser billedet, fotograf, dato, felt og links. Hvis flere billeder overlapper, vises de som en liste.
+- **Heat-lag på himmelkortet:** Hvert billedes felt fyldes halvgennemsigtigt rødt, så steder med mange billeder bliver rødere. Slås til og fra med knappen **Heat-lag**, og browseren husker valget.
 - **Nulstil kort:** Knappen bringer kortet tilbage til startvisningen og fjerner billeder, der er lagt på himlen.
-- **Heatmap** (`/app.php/atlas/heatmap`): Hele himlen som ét fladt kort, hvor hvert felt er malet halvgennemsigtigt rødt, så de mest fotograferede områder lyser mest. Klik et sted for at åbne det på himmelkortet.
+- **Heatmap** (`/app.php/atlas/heatmap`): Hele himlen som ét fladt kort, hvor hvert felt er malet halvgennemsigtigt rødt med et blødt skær, så de mest fotograferede områder lyser mest. Kan zoomes (musehjul eller knapper) og flyttes (træk). Klik et sted for at åbne det på himmelkortet.
 - **"Oppe i aften"** og **"Mest fotograferet"** i sidekolonnen.
 - **Om & credits** (`/app.php/atlas/om`) med version, copyright og tak til de tjenester, der bruges.
 - **Fotografen bestemmer:** Hvert medlem kan selv skjule sine billeder i atlasset.

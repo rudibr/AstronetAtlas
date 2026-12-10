@@ -165,6 +165,62 @@
 		];
 	}
 
+	/** Pixel (1-baseret) -> himmelkoordinat med TAN-projektion */
+	function pix2world(w, x, y) {
+		var dx = x - w.CRPIX1, dy = y - w.CRPIX2;
+		var xi = (w.CD1_1 * dx + w.CD1_2 * dy) * RAD;
+		var eta = (w.CD2_1 * dx + w.CD2_2 * dy) * RAD;
+		var ra0 = w.CRVAL1 * RAD, dec0 = w.CRVAL2 * RAD;
+		var rho = Math.sqrt(xi * xi + eta * eta);
+		if (rho === 0) {
+			return [w.CRVAL1, w.CRVAL2];
+		}
+		var c = Math.atan(rho);
+		var dec = Math.asin(Math.cos(c) * Math.sin(dec0) + eta * Math.sin(c) * Math.cos(dec0) / rho);
+		var ra = ra0 + Math.atan2(xi * Math.sin(c), rho * Math.cos(dec0) * Math.cos(c) - eta * Math.sin(dec0) * Math.sin(c));
+		return [((ra / RAD) % 360 + 360) % 360, dec / RAD];
+	}
+
+	/** Billedets kant til heat-laget: hjørnerne, eller flere punkter for store felter, så kanten bliver buet */
+	function heatOutline(img) {
+		var w = img.w;
+		if (!w || img.r < 4) {
+			return img.c;
+		}
+		var X = w.NAXIS1 + 0.5, Y = w.NAXIS2 + 0.5, N = 6, pts = [], i;
+		for (i = 0; i < N; i++) { pts.push(pix2world(w, 0.5 + (X - 0.5) * i / N, 0.5)); }
+		for (i = 0; i < N; i++) { pts.push(pix2world(w, X, 0.5 + (Y - 0.5) * i / N)); }
+		for (i = 0; i < N; i++) { pts.push(pix2world(w, X - (X - 0.5) * i / N, Y)); }
+		for (i = 0; i < N; i++) { pts.push(pix2world(w, 0.5, Y - (Y - 0.5) * i / N)); }
+		return pts;
+	}
+
+	// -------------------------------------------------------------- heat-lag
+
+	var HEAT_KEY = 'astronetAtlasHeatLayer';
+	var heatLayer = null;
+
+	function heatWanted() {
+		try {
+			return window.localStorage.getItem(HEAT_KEY) !== 'off';
+		} catch (e) {
+			return true;
+		}
+	}
+
+	function setHeat(on) {
+		if (heatLayer) {
+			if (on) { heatLayer.show(); } else { heatLayer.hide(); }
+		}
+		var btn = document.getElementById('atlas-heat-toggle');
+		if (btn) {
+			btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+		}
+		try {
+			window.localStorage.setItem(HEAT_KEY, on ? 'on' : 'off');
+		} catch (e) { /* fx privat tilstand: ignoreres */ }
+	}
+
 	/** Alle billeder, hvis felt indeholder punktet. Mindste felt (mest detaljerede) først. */
 	function imagesAt(ra, dec) {
 		return images.filter(function (img) {
@@ -333,6 +389,18 @@
 			}
 		});
 
+		// Heat-lag: hvert felt fyldes halvgennemsigtigt rødt, så overlap bliver rødere. Lægges under rammerne.
+		heatLayer = A.graphicOverlay({ name: t('LAYER_HEAT'), color: 'rgba(0,0,0,0)', lineWidth: 1 });
+		aladin.addOverlay(heatLayer);
+		data.images.forEach(function (img) {
+			var pts = heatOutline(img);
+			if (pts && pts.length >= 3) {
+				heatLayer.add(A.polygon(pts.map(function (p) { return [p[0], p[1]]; }),
+					{ fill: true, fillColor: 'rgba(255, 35, 20, 0.15)', color: 'rgba(0,0,0,0)' }));
+			}
+		});
+		setHeat(heatWanted());
+
 		// Billedrammer
 		var frames = A.graphicOverlay({ color: COLOR_IMG, lineWidth: 1.5, name: t('LAYER_FOOTPRINTS') });
 		aladin.addOverlay(frames);
@@ -388,6 +456,14 @@
 			showOnSky(byId[link.getAttribute('data-id')]);
 		}
 	});
+
+	var heatBtn = document.getElementById('atlas-heat-toggle');
+	if (heatBtn) {
+		heatBtn.setAttribute('aria-pressed', heatWanted() ? 'true' : 'false');
+		heatBtn.addEventListener('click', function () {
+			setHeat(heatBtn.getAttribute('aria-pressed') !== 'true');
+		});
+	}
 
 	var resetBtn = document.getElementById('atlas-reset');
 	if (resetBtn) {
