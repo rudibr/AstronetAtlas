@@ -12,7 +12,7 @@
 
 set -euo pipefail
 
-PORT="${PORT:-8080}"
+PORT="${PORT:-}"            # tom = behold den nuværende port (eller 8080 ved første installation)
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ENV_FILE=/etc/atlas-solver.env
 
@@ -48,6 +48,7 @@ OLD_PORT=""
 if [[ -f "$ENV_FILE" ]]; then
   OLD_PORT="$(grep '^ATLAS_PORT=' "$ENV_FILE" | cut -d= -f2- || true)"
 fi
+PORT="${PORT:-${OLD_PORT:-8080}}"
 
 if [[ -f "$ENV_FILE" ]] && grep -q '^ATLAS_API_KEY=' "$ENV_FILE"; then
   log "Keeping existing API key in $ENV_FILE"

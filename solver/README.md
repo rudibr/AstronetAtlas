@@ -8,7 +8,10 @@ image, and finds the deep-sky objects in the field from the free
 - A single Python file that uses only the standard library, so nothing extra needs to be installed.
 - Protected by an API key that you enter in the phpBB ACP.
 - One image is solved at a time, and the queue survives restarts.
-- The uploaded image is deleted right after solving, and finished jobs after 7 days.
+- Each image gets up to two attempts with different settings: some images only solve at full
+  resolution, others only when scaled down.
+- Solved images are deleted right away. Images that could not be solved are kept for 7 days for
+  troubleshooting (`/var/lib/atlas-solver/jobs/<number>/`), then deleted with the rest of the job.
 
 ## Requirements
 
@@ -92,7 +95,8 @@ grep ATLAS_API_KEY /etc/atlas-solver.env   # show the key
 New API key: delete the `ATLAS_API_KEY` line from `/etc/atlas-solver.env`, run
 `bash install-solver.sh` again, and enter the new key in the ACP.
 
-Update: copy the new files to the server and run `bash install-solver.sh` again. The key is kept.
+Update: copy the new files to the server (or `git pull`) and run `bash install-solver.sh` again. The key
+and the port are kept.
 
 ## Settings
 
@@ -102,8 +106,9 @@ Set in `/etc/atlas-solver.env`, then `systemctl restart atlas-solver`:
 |---|---|---|
 | `ATLAS_API_KEY` | (generated) | The key the extension logs in with |
 | `ATLAS_PORT` | `8080` | Port |
-| `ATLAS_CPULIMIT` | `180` | Max seconds per image |
-| `ATLAS_DOWNSAMPLE` | `2` | Shrinks images before star detection (faster; use `1` for small images) |
+| `ATLAS_CPULIMIT` | `180` | Max seconds per image in total, split over two attempts |
+| `ATLAS_DOWNSAMPLE` | `auto` | `auto`: images up to 1600 px are tried at full size first, then halved; larger ones the other way round. Or a fixed number (1, 2, 4) for a single attempt |
+| `ATLAS_HELPERS` | `auto` | solve-field's helper steps (uniformize, removelines). `auto` turns them off by itself if they fail on the server |
 | `ATLAS_SOLVE_ARGS` | | Extra `solve-field` arguments, e.g. `--scale-units arcsecperpix --scale-low 0.5 --scale-high 10` |
 | `ATLAS_MAX_UPLOAD` | `25` | Max image size in MB |
 | `ATLAS_KEEP_DAYS` | `7` | Delete finished jobs after this many days |

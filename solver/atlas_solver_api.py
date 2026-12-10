@@ -16,8 +16,9 @@ Settings (environment variables, e.g. in /etc/atlas-solver.env):
     ATLAS_PORT         port to listen on (default 8080)
     ATLAS_BIND         address to listen on (default 0.0.0.0)
     ATLAS_DATA         working folder (default /var/lib/atlas-solver)
-    ATLAS_CPULIMIT     max seconds per image (default 180)
-    ATLAS_DOWNSAMPLE   solve-field --downsample (default 2)
+    ATLAS_CPULIMIT     max seconds per image, split over two attempts (default 180)
+    ATLAS_DOWNSAMPLE   solve-field --downsample, or auto (default auto)
+    ATLAS_HELPERS      auto | on | off: solve-field's uniformize/removelines steps (default auto)
     ATLAS_SOLVE_ARGS   extra solve-field arguments (default empty)
     ATLAS_MAX_UPLOAD   max upload in MB (default 25)
     ATLAS_KEEP_DAYS    delete finished jobs after this many days (default 7)
@@ -47,6 +48,7 @@ import re
 import secrets
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 import threading
@@ -55,14 +57,15 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 API_KEY = os.environ.get("ATLAS_API_KEY", "")
 PORT = int(os.environ.get("ATLAS_PORT", "8080"))
 BIND = os.environ.get("ATLAS_BIND", "0.0.0.0")
 DATA = os.environ.get("ATLAS_DATA", "/var/lib/atlas-solver")
-CPULIMIT = int(os.environ.get("ATLAS_CPULIMIT", "180"))
-DOWNSAMPLE = os.environ.get("ATLAS_DOWNSAMPLE", "2")
+CPULIMIT = int(os.environ.get("ATLAS_CPULIMIT", "180"))       # i alt pr. billede (fordeles på to forsøg)
+DOWNSAMPLE = os.environ.get("ATLAS_DOWNSAMPLE", "auto")        # "auto" = efter billedets størrelse
+HELPERS = os.environ.get("ATLAS_HELPERS", "auto")              # solve-fields hjælpetrin (uniformize, removelines)
 SOLVE_ARGS = shlex.split(os.environ.get("ATLAS_SOLVE_ARGS", ""))
 MAX_UPLOAD = int(float(os.environ.get("ATLAS_MAX_UPLOAD", "25")) * 1024 * 1024)
 KEEP_DAYS = float(os.environ.get("ATLAS_KEEP_DAYS", "7"))
@@ -312,24 +315,88 @@ def next_id():
         return n
 
 
+helpers_ok = HELPERS != "off"      # slås fra automatisk, hvis hjælpetrinene fejler på serveren
+
+
+def image_size(path):
+    """(bredde, højde) for JPEG/PNG uden ekstra biblioteker, eller None."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(26)
+            if head[:8] == b"\x89PNG\r\n\x1a\n":
+                return struct.unpack(">II", head[16:24])
+            if head[:2] != b"\xff\xd8":
+                return None
+            f.seek(2)
+            while True:
+                marker = f.read(2)
+                if len(marker) < 2 or marker[0] != 0xFF:
+                    return None
+                if marker[1] in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                    f.read(3)
+                    h, w = struct.unpack(">HH", f.read(4))
+                    return w, h
+                length = struct.unpack(">H", f.read(2))[0]
+                f.seek(length - 2, 1)
+    except (OSError, struct.error):
+        return None
+
+
+def plan_attempts(image):
+    """Hvilke nedskaleringer der prøves, i rækkefølge. Billeder solves forskelligt:
+    nogle kun i fuld opløsning, andre kun nedskaleret, så det andet bruges som andet forsøg."""
+    if DOWNSAMPLE != "auto":
+        return [int(DOWNSAMPLE)]
+    size = image_size(image)
+    longest = max(size) if size else 2000
+    if longest <= 1600:
+        return [1, 2]
+    if longest <= 4500:
+        return [2, 1]
+    return [2, 4]
+
+
+def run_solve(image, d, downsample, cpulimit, helpers):
+    cmd = [SOLVE_FIELD, image, "--dir", d, "--out", "img", "--overwrite", "--no-plots",
+           "--downsample", str(downsample), "--cpulimit", str(cpulimit),
+           "--new-fits", "none", "--rdls", "none", "--corr", "none",
+           "--match", "none", "--index-xyls", "none", "--temp-axy"]
+    if not helpers:
+        cmd += ["--no-remove-lines", "--uniformize", "0"]
+    cmd += SOLVE_ARGS
+    r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       timeout=cpulimit + 180, check=False)
+    return r.stdout.decode("utf-8", "replace")
+
+
 def solve_job(job):
+    global helpers_ok
     d = job_dir(job["id"])
     image = os.path.join(d, job["file"])
     job["status"] = "solving"
     job["started"] = time.time()
     write_job(job)
-    cmd = [SOLVE_FIELD, image, "--dir", d, "--out", "img", "--overwrite", "--no-plots",
-           "--no-remove-lines", "--uniformize", "0", "--downsample", str(DOWNSAMPLE),
-           "--cpulimit", str(CPULIMIT), "--new-fits", "none", "--rdls", "none", "--corr", "none",
-           "--match", "none", "--index-xyls", "none", "--temp-axy"] + SOLVE_ARGS
+    solved = False
+    logs = []
     try:
-        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                           timeout=CPULIMIT + 120, check=False)
-        with open(os.path.join(d, "solve.log"), "wb") as f:
-            f.write(r.stdout[-20000:])
-        wcs_path = os.path.join(d, "img.wcs")
-        if os.path.exists(os.path.join(d, "img.solved")) and os.path.exists(wcs_path):
-            with open(wcs_path, "rb") as f:
+        attempts = plan_attempts(image)
+        per_try = max(30, CPULIMIT // len(attempts))
+        for n, ds in enumerate(attempts, 1):
+            out = run_solve(image, d, ds, per_try, helpers_ok)
+            if helpers_ok and "Failed to run command" in out and ("removelines" in out or "uniformize" in out):
+                # Hjælpetrinene virker ikke på denne server: slå dem fra og prøv samme forsøg igen
+                helpers_ok = False
+                log("solve-field's helper steps failed on this server - continuing without them")
+                out = run_solve(image, d, ds, per_try, False)
+            logs.append(f"===== attempt {n}: downsample {ds}, helpers {'on' if helpers_ok else 'off'} =====\n{out[-15000:]}")
+            if os.path.exists(os.path.join(d, "img.solved")) and os.path.exists(os.path.join(d, "img.wcs")):
+                solved = True
+                job["attempt"] = n
+                job["downsample"] = ds
+                break
+
+        if solved:
+            with open(os.path.join(d, "img.wcs"), "rb") as f:
                 wcs = Wcs(parse_fits_header(f.read()))
             cal = wcs.calibration()
             with open(os.path.join(d, "calibration.json"), "w") as f:
@@ -339,21 +406,24 @@ def solve_job(job):
                 json.dump({"annotations": ann}, f)
             job["status"] = "success"
             log(f"job {job['id']}: solved RA {cal['ra']:.3f} Dec {cal['dec']:+.3f}, "
-                f"{cal['pixscale']:.2f}\"/px, {len(ann)} objects")
+                f"{cal['pixscale']:.2f}\"/px, {len(ann)} objects (attempt {job['attempt']}, downsample {job['downsample']})")
         else:
             job["status"] = "failure"
-            log(f"job {job['id']}: not solved")
+            log(f"job {job['id']}: not solved after {len(attempts)} attempt(s)")
     except Exception as e:  # noqa: BLE001 - one bad image must not stop the worker
         job["status"] = "failure"
         job["error"] = str(e)[:200]
         log(f"job {job['id']}: error {e}")
     finally:
+        with open(os.path.join(d, "solve.log"), "w") as f:
+            f.write("\n".join(logs))
         job["finished"] = time.time()
         write_job(job)
-        try:
-            os.remove(image)  # the image is not needed after solving
-        except OSError:
-            pass
+        if solved:
+            try:
+                os.remove(image)  # solvede billeder skal ikke gemmes; fejlede gemmes til fejlsøgning
+            except OSError:
+                pass
 
 
 def worker():
