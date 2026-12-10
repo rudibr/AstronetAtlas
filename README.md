@@ -13,7 +13,11 @@ deepsky-billeder via [nova.astrometry.net](https://nova.astrometry.net) og samle
 - **"Læg billedet på himlen":** Medlemmets billede projiceres præcis ind på sin plads, drejet efter sin WCS.
 - **Objektsider** (`/app.php/atlas/objekt/m42`) med galleri, objektnavne, der kan slås til og fra,
   position og højde over Danmark i aften.
+- **Klik på en billedramme** på kortet: En popup viser billedet, fotograf, dato, felt og links. Hvis flere billeder overlapper, vises de som en liste.
+- **Nulstil kort:** Knappen bringer kortet tilbage til startvisningen og fjerner billeder, der er lagt på himlen.
+- **Heatmap** (`/app.php/atlas/heatmap`): Hele himlen som ét fladt kort, hvor hvert felt er malet halvgennemsigtigt rødt, så de mest fotograferede områder lyser mest. Klik et sted for at åbne det på himmelkortet.
 - **"Oppe i aften"** og **"Mest fotograferet"** i sidekolonnen.
+- **Om & credits** (`/app.php/atlas/om`) med version, copyright og tak til de tjenester, der bruges.
 - **Fotografen bestemmer:** Hvert medlem kan selv skjule sine billeder i atlasset.
 - **Ingen cronjobs på serveren:** Arbejdet køres af phpBB's indbyggede cron.
 - **Dansk og engelsk.**
@@ -94,6 +98,7 @@ Gå til **ACP › Udvidelser › Astronet Atlas › Indstillinger**:
 | **Forum-id for Deepsky** | `80` (Astrofoto › Billeder › Deepsky) |
 | **Interval mellem kørsler** | `300` sekunder er fint |
 | **Observationssted** | Står til midt i Danmark (56,0° N / 10,5° Ø) og bruges til "Oppe i aften" |
+| **Hent også linkede billeder ([img])** | **Ja**, hvis billeder linket fra fx Dropbox også skal med |
 | **Aktivér platesolving** | Sæt til **Ja** |
 
 Tryk **Indsend**.
@@ -146,7 +151,9 @@ dens adresse og API-nøgle i ACP.
 
 **Hvilke billeder kommer med:**
 - Billeder, der er uploadet som vedhæftede filer i forum 80 (JPG/PNG mellem 30 KB og 15 MB).
-  Eksterne billedlinks kommer ikke med.
+- Billeder, der er linket med `[img]` (fx fra Dropbox), hvis indstillingen er slået til. Dropbox- og Google
+  Drive-delingslinks omskrives automatisk til direkte links. Extensionen gemmer en miniature og en kopi på
+  højst 1600 pixels i `store/astronet_atlas/`, så billedet stadig vises, hvis linket senere dør.
 - Kun fra **den bruger, der startede tråden**. Andres genbehandlinger i svarene kommer ikke med.
 - Kun synlige indlæg og tråde.
 
@@ -165,6 +172,12 @@ dens adresse og API-nøgle i ACP.
 | Kunne ikke solves | nova fandt ingen løsning (f.eks. starless, meget tæt udsnit). Prøves ikke igen |
 | Tekniske fejl | Netværksfejl eller manglende fil. Prøves igen op til 3 gange |
 | Skjult af fotografen | Solvet, men skjult på fotografens ønske |
+
+## Sikkerhed ved linkede billeder
+
+Indlæg er brugerindhold, så forummet henter kun billeder fra **offentlige adresser på port 80/443**.
+Hver adresse og hver omdirigering slås op og tjekkes, så et link ikke kan få serveren til at hente fra
+interne netværk. Kun JPG og PNG på højst 15 MB og 40 megapixel accepteres.
 
 ## Privatliv
 
@@ -206,6 +219,9 @@ nogen forsøg, og ingen billeder bliver markeret som fejlet.
 ## Kendte begrænsninger
 
 - Udstyr (teleskop/kamera) bliver ikke læst ud af indlæggene endnu.
+- `[img]`-links, der tilføjes ved at redigere et gammelt indlæg, bliver ikke fundet. Indlæg gennemsøges
+  én gang, når de er nye.
+- Links til websider (AstroBin, Flickr, Google Fotos-album) er ikke direkte billeder og kan ikke hentes.
 - Objekter er dem, nova genkender (Messier, NGC, IC m.fl.).
 - Kun MySQL/MariaDB.
 
@@ -215,9 +231,12 @@ nogen forsøg, og ingen billeder bliver markeret som fejlet.
 - [Aladin Lite](https://aladin.cds.unistra.fr/AladinLite/) fra CDS, Strasbourg, for himmelkortet
 - DSS2 for baggrundsbilledet
 
-## Licens
+## Ophavsret og licens
 
-[GNU General Public License v2](LICENSE), samme licens som phpBB.
+© 2026 Rudi Bjørn Rasmussen.
+
+Udgivet under [GNU General Public License v2](LICENSE), samme licens som phpBB. Ophavsretten til billederne
+tilhører fotograferne.
 
 ---
 
