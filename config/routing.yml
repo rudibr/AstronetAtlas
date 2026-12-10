@@ -10,6 +10,10 @@ astronet_atlas_mw:
     path: /atlas/maelkevej.json
     defaults: { _controller: astronet.atlas.controller:milkyway }
 
+astronet_atlas_stars:
+    path: /atlas/stjerner.json
+    defaults: { _controller: astronet.atlas.controller:stars }
+
 astronet_atlas_about:
     path: /atlas/om
     defaults: { _controller: astronet.atlas.controller:about }

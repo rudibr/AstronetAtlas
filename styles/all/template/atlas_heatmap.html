@@ -9,6 +9,7 @@
 	<a class="button" href="{{ U_ATLAS_ABOUT }}" title="{{ lang('ASTRONET_ATLAS_ABOUT') }}"><i class="icon fa-info-circle fa-fw" aria-hidden="true"></i><span class="atlas-btn-text"> {{ lang('ASTRONET_ATLAS_ABOUT') }}</span></a>
 	<button type="button" id="atlas-const-toggle" class="button atlas-const-toggle" aria-pressed="false" title="{{ lang('ASTRONET_ATLAS_CONST_EXPLAIN') }}"><i class="icon fa-star-o fa-fw" aria-hidden="true"></i><span class="atlas-btn-text"> {{ lang('ASTRONET_ATLAS_CONST') }}</span></button>
 	<button type="button" id="atlas-borders-toggle" class="button atlas-borders-toggle" aria-pressed="false" title="{{ lang('ASTRONET_ATLAS_BORDERS_EXPLAIN') }}"><i class="icon fa-th-large fa-fw" aria-hidden="true"></i><span class="atlas-btn-text"> {{ lang('ASTRONET_ATLAS_BORDERS') }}</span></button>
+	<button type="button" id="atlas-stars-toggle" class="button atlas-stars-toggle" aria-pressed="false" title="{{ lang('ASTRONET_ATLAS_STARS_EXPLAIN') }}"><i class="icon fa-star-o fa-fw" aria-hidden="true"></i><span class="atlas-btn-text"> {{ lang('ASTRONET_ATLAS_STARS') }}</span></button>
 	<button type="button" id="atlas-mw-toggle" class="button atlas-mw-toggle" aria-pressed="false" title="{{ lang('ASTRONET_ATLAS_MW_EXPLAIN') }}"><i class="icon fa-cloud fa-fw" aria-hidden="true"></i><span class="atlas-btn-text"> {{ lang('ASTRONET_ATLAS_MW') }}</span></button>
 	<select id="atlas-const-lang" class="atlas-const-lang" title="{{ lang('ASTRONET_ATLAS_CONST_LANG') }}" aria-label="{{ lang('ASTRONET_ATLAS_CONST_LANG') }}">
 		<option value="da">Dansk</option>
@@ -36,7 +37,7 @@
 	<canvas id="atlas-heat" class="atlas-heat-canvas" width="1800" height="980"
 		data-url="{{ U_ATLAS_DATA }}" data-map-url="{{ U_ATLAS_MAP }}"
 		data-object-url="{{ U_ATLAS_OBJECT }}" data-lat="{{ ATLAS_LAT }}"
-		data-const-url="{{ U_ATLAS_CONST }}" data-mw-url="{{ U_ATLAS_MW }}" data-lang="{{ ATLAS_LANG }}"></canvas>
+		data-const-url="{{ U_ATLAS_CONST }}" data-mw-url="{{ U_ATLAS_MW }}" data-stars-url="{{ U_ATLAS_STARS }}" data-lang="{{ ATLAS_LANG }}"></canvas>
 	<div class="atlas-heat-tip" id="atlas-heat-tip"></div>
 	<div class="atlas-heat-controls">
 		<button type="button" id="atlas-heat-in" title="{{ lang('ASTRONET_ATLAS_HEAT_ZOOM_IN') }}" aria-label="{{ lang('ASTRONET_ATLAS_HEAT_ZOOM_IN') }}">+</button>

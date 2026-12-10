@@ -382,6 +382,7 @@
 		ctx.fillStyle = 'rgb(' + BG.join(',') + ')';
 		ctx.fillRect(M.l, M.t, PW, PH);
 		drawMilkyWay(view);
+		drawStars(view);
 		ctx.imageSmoothingEnabled = true;
 		ctx.drawImage(rendered.heat, M.l, M.t, PW, PH);
 		drawFrame(view);
@@ -407,6 +408,7 @@
 		ctx.fillRect(M.l, M.t, PW, PH);
 		ctx.restore();
 		drawMilkyWay(view);
+		drawStars(view);
 		ctx.save();
 		ctx.beginPath();
 		ctx.rect(M.l, M.t, PW, PH);
@@ -430,8 +432,57 @@
 	var BORDERS_KEY = 'astronetAtlasBorders';
 	var MW_KEY = 'astronetAtlasMilkyWay';
 	var CONST_LANG_KEY = 'astronetAtlasConstLang';
+	var STARS_KEY = 'astronetAtlasStars';
 	var constData = null;
 	var mwData = null;
+	var starData = null;
+
+	/** Stjernefarve ud fra B-V: blå -> hvid -> gul -> orange */
+	function starColour(bv) {
+		var stops = [[-0.3, [155, 180, 255]], [0.0, [205, 220, 255]], [0.4, [250, 248, 245]], [0.8, [255, 232, 190]], [1.4, [255, 200, 140]], [2.0, [255, 175, 110]]];
+		if (bv <= stops[0][0]) { return stops[0][1]; }
+		for (var i = 1; i < stops.length; i++) {
+			if (bv <= stops[i][0]) {
+				var t = (bv - stops[i - 1][0]) / (stops[i][0] - stops[i - 1][0]), a = stops[i - 1][1], b = stops[i][1];
+				return [0, 1, 2].map(function (k) { return Math.round(a[k] + (b[k] - a[k]) * t); });
+			}
+		}
+		return stops[stops.length - 1][1];
+	}
+
+	function drawStars(v) {
+		if (!starData || !isOn('atlas-stars-toggle')) {
+			return;
+		}
+		var e = edges(v);
+		// Svage stjerner kun når man zoomer ind, så hele himlen ikke drukner
+		var ppd = PW * v.z / 360 / U;     // CSS-pixels pr. grad
+		var limit = ppd < 1.6 ? 4.5 : ppd < 4.5 ? 5 : ppd < 8 ? 5.6 : 6.5;
+		var scale = Math.min(1.6, 0.5 + ppd * 0.15);
+		ctx.save();
+		ctx.beginPath();
+		ctx.rect(M.l, M.t, PW, PH);
+		ctx.clip();
+		var full = 360 / e.sra * PW;
+		starData.stars.forEach(function (st) {
+			if (st[2] > limit) {
+				return;
+			}
+			var x = M.l + ((((e.raLeft - st[0]) % 360) + 360) % 360) / e.sra * PW;
+			if (x > M.l + PW + 4) { x -= full; }
+			var y = M.t + (e.decTop - st[1]) / e.sdec * PH;
+			if (x < M.l - 4 || y < M.t - 4 || y > M.t + PH + 4) {
+				return;
+			}
+			var r = Math.max(0.45, (6.6 - st[2]) * 0.42) * scale * U;
+			var c = starColour(st[3]);
+			ctx.fillStyle = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + Math.min(1, 0.45 + (6 - st[2]) * 0.12) + ')';
+			ctx.beginPath();
+			ctx.arc(x, y, r, 0, 2 * Math.PI);
+			ctx.fill();
+		});
+		ctx.restore();
+	}
 
 	function store(key, value) {
 		try {
@@ -541,7 +592,9 @@
 			strokeLines(e, segs, 'rgba(120, 160, 255, 0.6)', 1.2 * U);
 		}
 		// Navne: kun de store ved hele himlen, flere når man zoomer ind
-		var maxRank = v.z < 1.6 ? 1 : v.z < 3.5 ? 2 : 3;
+		// Navne efter hvor meget plads der er: ingen på en lille skærm med hele himlen, flere når man zoomer ind
+		var ppd = PW * v.z / 360 / U;
+		var maxRank = ppd < 1.6 ? 0 : ppd < 4.5 ? 1 : ppd < 10 ? 2 : 3;
 		var lang = (document.getElementById('atlas-const-lang') || {}).value || cfg.lang || 'en';
 		ctx.font = FONT;
 		ctx.textAlign = 'center';
@@ -576,7 +629,7 @@
 				schedule(0);
 			});
 		}
-		[['atlas-const-toggle', CONST_KEY, 'const'], ['atlas-borders-toggle', BORDERS_KEY, 'const'], ['atlas-mw-toggle', MW_KEY, 'mw']].forEach(function (b) {
+		[['atlas-const-toggle', CONST_KEY, 'const'], ['atlas-borders-toggle', BORDERS_KEY, 'const'], ['atlas-stars-toggle', STARS_KEY, 'stars'], ['atlas-mw-toggle', MW_KEY, 'mw']].forEach(function (b) {
 			var btn = document.getElementById(b[0]);
 			if (!btn) {
 				return;
@@ -588,13 +641,15 @@
 					schedule(0);
 					return;
 				}
-				var need = b[2] === 'mw' ? (mwData ? null : cfg.mwUrl) : (constData ? null : cfg.constUrl);
+				var need = b[2] === 'mw' ? (mwData ? null : cfg.mwUrl)
+					: b[2] === 'stars' ? (starData ? null : cfg.starsUrl)
+					: (constData ? null : cfg.constUrl);
 				if (!need) {
 					schedule(0);
 					return;
 				}
 				loadJson(need).then(function (d) {
-					if (b[2] === 'mw') { mwData = d; } else { constData = d; }
+					if (b[2] === 'mw') { mwData = d; } else if (b[2] === 'stars') { starData = d; } else { constData = d; }
 					schedule(0);
 				}).catch(function (err) {
 					if (window.console) {

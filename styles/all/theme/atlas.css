@@ -47,6 +47,7 @@
 .atlas-const-toggle[aria-pressed="true"] { background: #2c4f9e; border-color: #213c7a; color: #fff; }
 .atlas-const-lang { height: 26px; padding: 0 4px; }
 .atlas-borders-toggle[aria-pressed="true"] { background: #1f6b57; border-color: #17533f; color: #fff; }
+.atlas-stars-toggle[aria-pressed="true"] { background: #6b6233; border-color: #544c26; color: #fff; }
 .atlas-mw-toggle[aria-pressed="true"] { background: #5a5f78; border-color: #474b60; color: #fff; }
 
 /* Søgning og fotograf-filter */

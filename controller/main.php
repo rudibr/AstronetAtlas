@@ -89,8 +89,21 @@ class main
 	 */
 	public function milkyway()
 	{
+		return $this->data_file('milkyway.json');
+	}
+
+	/**
+	 * Stjerner til og med størrelsesklasse 6 (til heatmappen)
+	 */
+	public function stars()
+	{
+		return $this->data_file('stars.json');
+	}
+
+	private function data_file($name)
+	{
 		$this->check_access();
-		$response = new BinaryFileResponse(__DIR__ . '/../data/milkyway.json');
+		$response = new BinaryFileResponse(__DIR__ . '/../data/' . $name);
 		$response->headers->set('Content-Type', 'application/json; charset=utf-8');
 		$response->setPublic();
 		$response->setMaxAge(7 * 86400);
@@ -398,6 +411,7 @@ class main
 			'ATLAS_VERSION'  => self::version(),
 			'U_ATLAS_CONST'  => $this->helper->route('astronet_atlas_const'),
 			'U_ATLAS_MW'     => $this->helper->route('astronet_atlas_mw'),
+			'U_ATLAS_STARS'  => $this->helper->route('astronet_atlas_stars'),
 			'ATLAS_LANG'     => (strpos((string) $this->user->lang_name, 'da') === 0) ? 'da' : 'en',
 			'U_ATLAS_OBJECT' => $this->helper->route('astronet_atlas_object', ['slug' => 'slugx']),
 			'ATLAS_LAT'      => (float) $this->config['astronet_atlas_lat'],

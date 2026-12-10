@@ -21,7 +21,7 @@ deepsky-billeder via [nova.astrometry.net](https://nova.astrometry.net) og samle
 - **Fuld skærm:** Knappen **Fuld skærm** viser kortet over hele skærmen med knapper, søgning og fotograf-filter i en bjælke nederst. Esc eller knappen igen lukker.
 - **Mobil:** Knapperne vises som ikoner, popuppen glider op fra bunden af kortet, og heatmappen tegnes i telefonens opløsning og kan zoomes med to fingre.
 - **Nulstil kort:** Knappen bringer kortet tilbage til startvisningen og fjerner billeder, der er lagt på himlen.
-- **Heatmap** (`/app.php/atlas/heatmap`): Hele himlen som ét fladt kort, hvor hvert felt er malet i gennemsigtig rød ligesom heat-laget: ét billede giver en svag rød, og jo flere der overlapper, jo rødere. Kan zoomes (musehjul eller knapper) og flyttes (træk). Knappen **Mælkevejen** viser Mælkevejen svagt i baggrunden. Klik et sted for at åbne det på himmelkortet.
+- **Heatmap** (`/app.php/atlas/heatmap`): Hele himlen som ét fladt kort, hvor hvert felt er malet i gennemsigtig rød ligesom heat-laget: ét billede giver en svag rød, og jo flere der overlapper, jo rødere. Kan zoomes (musehjul eller knapper) og flyttes (træk). Knapperne **Stjerner** og **Mælkevejen** viser stjernerne (til størrelsesklasse 6, farvet efter temperatur) og Mælkevejen svagt i baggrunden. Klik et sted for at åbne det på himmelkortet.
 - **"Oppe i aften"** og **"Mest fotograferet"** i sidekolonnen.
 - **Om & credits** (`/app.php/atlas/om`) med version, copyright og tak til de tjenester, der bruges.
 - **Fotografen bestemmer:** Hvert medlem kan selv skjule sine billeder i atlasset.
@@ -235,7 +235,7 @@ nogen forsøg, og ingen billeder bliver markeret som fejlet.
 
 - [Astrometry.net](https://astrometry.net) for platesolving
 - [Aladin Lite](https://aladin.cds.unistra.fr/AladinLite/) fra CDS, Strasbourg, for himmelkortet
-- [d3-celestial](https://github.com/ofrohn/d3-celestial) af Olaf Frohn (BSD-licens) for stjernebilledernes linjer og grænser samt Mælkevejens omrids, og
+- [d3-celestial](https://github.com/ofrohn/d3-celestial) af Olaf Frohn (BSD-licens) for stjernebilledernes linjer og grænser, stjernerne samt Mælkevejens omrids, og
   [lex.dk](https://lex.dk/stjernebilleder) for de danske navne
 - DSS2 for baggrundsbilledet
 
