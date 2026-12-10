@@ -46,6 +46,8 @@
 .atlas-heat-toggle[aria-pressed="true"] .icon { color: #ffd2c8; }
 .atlas-const-toggle[aria-pressed="true"] { background: #2c4f9e; border-color: #213c7a; color: #fff; }
 .atlas-const-lang { height: 26px; padding: 0 4px; }
+.atlas-borders-toggle[aria-pressed="true"] { background: #1f6b57; border-color: #17533f; color: #fff; }
+.atlas-mw-toggle[aria-pressed="true"] { background: #5a5f78; border-color: #474b60; color: #fff; }
 
 /* Søgning og fotograf-filter */
 .atlas-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 8px; }

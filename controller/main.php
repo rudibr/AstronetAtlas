@@ -85,6 +85,19 @@ class main
 	}
 
 	/**
+	 * Mælkevejens omrids til heatmappen (d3-celestial).
+	 */
+	public function milkyway()
+	{
+		$this->check_access();
+		$response = new BinaryFileResponse(__DIR__ . '/../data/milkyway.json');
+		$response->headers->set('Content-Type', 'application/json; charset=utf-8');
+		$response->setPublic();
+		$response->setMaxAge(7 * 86400);
+		return $response;
+	}
+
+	/**
 	 * Om & credits
 	 */
 	public function about()
@@ -384,6 +397,7 @@ class main
 			'U_ATLAS_ABOUT'  => $this->helper->route('astronet_atlas_about'),
 			'ATLAS_VERSION'  => self::version(),
 			'U_ATLAS_CONST'  => $this->helper->route('astronet_atlas_const'),
+			'U_ATLAS_MW'     => $this->helper->route('astronet_atlas_mw'),
 			'ATLAS_LANG'     => (strpos((string) $this->user->lang_name, 'da') === 0) ? 'da' : 'en',
 			'U_ATLAS_OBJECT' => $this->helper->route('astronet_atlas_object', ['slug' => 'slugx']),
 			'ATLAS_LAT'      => (float) $this->config['astronet_atlas_lat'],
@@ -400,7 +414,7 @@ class main
 	{
 		$keys = ['BY', 'THREAD', 'SHOW_ON_SKY', 'LAYER_IMAGES', 'LAYER_OBJECTS', 'LAYER_FOOTPRINTS',
 			'STATS_JS', 'NONE_TONIGHT', 'IMAGES_SHORT', 'ALTITUDE', 'LOAD_ERROR', 'TONIGHT_ALT',
-			'CLOSE', 'MORE_HERE', 'OBJECT', 'LAYER_HEAT', 'LAYER_CONST', 'FILTER_SHOWING',
+			'CLOSE', 'MORE_HERE', 'OBJECT', 'LAYER_HEAT', 'LAYER_CONST', 'LAYER_BORDERS', 'FILTER_SHOWING',
 			'SEARCH_FOUND', 'SEARCH_NOT_IN_ATLAS', 'SEARCH_UNKNOWN', 'SEARCH_EMPTY', 'HEAT_ONE', 'HEAT_COUNT', 'HEAT_HORIZON', 'HEAT_CLICK', 'HEAT_LEGEND'];
 		$out = [];
 		foreach ($keys as $key)

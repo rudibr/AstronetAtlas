@@ -256,11 +256,11 @@
 		var out = hctx.createImageData(AW, AH);
 		var px = out.data;
 		for (i = 0; i < AW * AH; i++) {
-			var col = colourFor(core[i * 4] / UNIT);
-			px[i * 4] = col[0];
-			px[i * 4 + 1] = col[1];
-			px[i * 4 + 2] = col[2];
-			px[i * 4 + 3] = 255;
+			var n = core[i * 4] / UNIT;
+			px[i * 4] = RED[0];
+			px[i * 4 + 1] = RED[1];
+			px[i * 4 + 2] = RED[2];
+			px[i * 4 + 3] = n > 0 ? Math.round(255 * (1 - Math.pow(1 - ALPHA, n))) : 0;
 		}
 		hctx.putImageData(out, 0, 0);
 		rendered = { view: { ra: v.ra, dec: v.dec, z: v.z }, heat: heat, counts: counts };
@@ -379,9 +379,13 @@
 	function draw() {
 		renderHeat(view);
 		clearCanvas();
+		ctx.fillStyle = 'rgb(' + BG.join(',') + ')';
+		ctx.fillRect(M.l, M.t, PW, PH);
+		drawMilkyWay(view);
 		ctx.imageSmoothingEnabled = true;
 		ctx.drawImage(rendered.heat, M.l, M.t, PW, PH);
 		drawFrame(view);
+		drawSkyLines(view);
 	}
 
 	/** Hurtig forhåndsvisning under træk/zoom: den sidst tegnede varme flyttes/skaleres */
@@ -401,9 +405,16 @@
 		ctx.clip();
 		ctx.fillStyle = 'rgb(' + BG.join(',') + ')';
 		ctx.fillRect(M.l, M.t, PW, PH);
+		ctx.restore();
+		drawMilkyWay(view);
+		ctx.save();
+		ctx.beginPath();
+		ctx.rect(M.l, M.t, PW, PH);
+		ctx.clip();
 		ctx.drawImage(rendered.heat, x, y, w, h);
 		ctx.restore();
 		drawFrame(view);
+		drawSkyLines(view);
 	}
 
 	var timer = null;
@@ -411,6 +422,191 @@
 		preview();
 		clearTimeout(timer);
 		timer = setTimeout(draw, delay === undefined ? 120 : delay);
+	}
+
+	// ------------------------------------------------------------ mælkevej, stjernebilleder og grænser
+
+	var CONST_KEY = 'astronetAtlasConst';
+	var BORDERS_KEY = 'astronetAtlasBorders';
+	var MW_KEY = 'astronetAtlasMilkyWay';
+	var CONST_LANG_KEY = 'astronetAtlasConstLang';
+	var constData = null;
+	var mwData = null;
+
+	function store(key, value) {
+		try {
+			if (value === undefined) {
+				return window.localStorage.getItem(key);
+			}
+			window.localStorage.setItem(key, value);
+		} catch (e) { /* privat tilstand o.l. */ }
+		return null;
+	}
+
+	function isOn(id) {
+		var b = document.getElementById(id);
+		return !!b && b.getAttribute('aria-pressed') === 'true';
+	}
+
+	/** Himmelpunkter -> plotkoordinater, rullet ud over 0h/24h. Returnerer [punkter, fuld omgang i pixels]. */
+	function toPlot(e, pts) {
+		var full = 360 / e.sra * PW, out = [], prev = null;
+		pts.forEach(function (p) {
+			var x = M.l + ((((e.raLeft - p[0]) % 360) + 360) % 360) / e.sra * PW;
+			if (prev !== null) {
+				while (x - prev > full / 2) { x -= full; }
+				while (prev - x > full / 2) { x += full; }
+			}
+			prev = x;
+			out.push([x, M.t + (e.decTop - p[1]) / e.sdec * PH]);
+		});
+		return [out, full];
+	}
+
+	/** Kalder fn(dx) for hver forskydning (-1, 0, +1 omgang), hvor punkterne rammer plotområdet */
+	function eachShift(xy, full, fn) {
+		var minX = Infinity, maxX = -Infinity;
+		xy.forEach(function (q) { minX = Math.min(minX, q[0]); maxX = Math.max(maxX, q[0]); });
+		[-full, 0, full].forEach(function (dx) {
+			if (maxX + dx >= M.l - 2 && minX + dx <= M.l + PW + 2) {
+				fn(dx);
+			}
+		});
+	}
+
+	function drawMilkyWay(v) {
+		if (!mwData || !isOn('atlas-mw-toggle')) {
+			return;
+		}
+		var e = edges(v);
+		ctx.save();
+		ctx.beginPath();
+		ctx.rect(M.l, M.t, PW, PH);
+		ctx.clip();
+		ctx.fillStyle = 'rgba(185, 200, 255, 0.05)';      // fem lag oven på hinanden: kernen bliver lysest
+		mwData.levels.forEach(function (level) {
+			level.forEach(function (poly) {
+				var rings = poly.map(function (ring) { return toPlot(e, ring); });
+				eachShift(rings[0][0], rings[0][1], function (dx) {
+					ctx.beginPath();
+					rings.forEach(function (r) {
+						r[0].forEach(function (q, i) {
+							if (i === 0) { ctx.moveTo(q[0] + dx, q[1]); } else { ctx.lineTo(q[0] + dx, q[1]); }
+						});
+						ctx.closePath();
+					});
+					ctx.fill('evenodd');
+				});
+			});
+		});
+		ctx.restore();
+	}
+
+	function strokeLines(e, lines, colour, width) {
+		ctx.strokeStyle = colour;
+		ctx.lineWidth = width;
+		lines.forEach(function (line) {
+			if (line.length < 2) {
+				return;
+			}
+			var r = toPlot(e, line);
+			eachShift(r[0], r[1], function (dx) {
+				ctx.beginPath();
+				r[0].forEach(function (q, i) {
+					if (i === 0) { ctx.moveTo(q[0] + dx, q[1]); } else { ctx.lineTo(q[0] + dx, q[1]); }
+				});
+				ctx.stroke();
+			});
+		});
+	}
+
+	function drawSkyLines(v) {
+		var showConst = isOn('atlas-const-toggle'), showBorders = isOn('atlas-borders-toggle');
+		if (!constData || !(showConst || showBorders)) {
+			return;
+		}
+		var e = edges(v);
+		ctx.save();
+		ctx.beginPath();
+		ctx.rect(M.l, M.t, PW, PH);
+		ctx.clip();
+		if (showBorders) {
+			ctx.setLineDash([4 * U, 3 * U]);
+			strokeLines(e, constData.borders || [], 'rgba(110, 200, 170, 0.45)', 1 * U);
+			ctx.setLineDash([]);
+		}
+		if (showConst) {
+			var segs = [];
+			constData.constellations.forEach(function (c) { segs = segs.concat(c.lines); });
+			strokeLines(e, segs, 'rgba(120, 160, 255, 0.6)', 1.2 * U);
+		}
+		// Navne: kun de store ved hele himlen, flere når man zoomer ind
+		var maxRank = v.z < 1.6 ? 1 : v.z < 3.5 ? 2 : 3;
+		var lang = (document.getElementById('atlas-const-lang') || {}).value || cfg.lang || 'en';
+		ctx.font = FONT;
+		ctx.textAlign = 'center';
+		ctx.fillStyle = 'rgba(165, 195, 255, 0.9)';
+		constData.constellations.forEach(function (c) {
+			if (c.rank > maxRank) {
+				return;
+			}
+			var r = toPlot(e, [[c.ra, c.dec]]);
+			var name = lang === 'da' ? c.da : c.en;
+			var half = ctx.measureText(name).width / 2 + 3 * U;
+			eachShift(r[0], r[1], function (dx) {
+				// Hold navnet inde i kortet, så det ikke skæres over ved kanten
+				var x = Math.max(M.l + half, Math.min(M.l + PW - half, r[0][0][0] + dx));
+				ctx.fillText(name, x, r[0][0][1]);
+			});
+		});
+		ctx.restore();
+	}
+
+	function loadJson(url) {
+		return fetch(url, { credentials: 'same-origin' }).then(function (r) { return r.json(); });
+	}
+
+	/** Knapperne: tænd/sluk, hent data første gang, og husk valget (samme valg som på himmelkortet) */
+	function setupSkyButtons() {
+		var sel = document.getElementById('atlas-const-lang');
+		if (sel) {
+			sel.value = store(CONST_LANG_KEY) || cfg.lang || 'en';
+			sel.addEventListener('change', function () {
+				store(CONST_LANG_KEY, sel.value);
+				schedule(0);
+			});
+		}
+		[['atlas-const-toggle', CONST_KEY, 'const'], ['atlas-borders-toggle', BORDERS_KEY, 'const'], ['atlas-mw-toggle', MW_KEY, 'mw']].forEach(function (b) {
+			var btn = document.getElementById(b[0]);
+			if (!btn) {
+				return;
+			}
+			function apply(on) {
+				btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+				store(b[1], on ? 'on' : 'off');
+				if (!on) {
+					schedule(0);
+					return;
+				}
+				var need = b[2] === 'mw' ? (mwData ? null : cfg.mwUrl) : (constData ? null : cfg.constUrl);
+				if (!need) {
+					schedule(0);
+					return;
+				}
+				loadJson(need).then(function (d) {
+					if (b[2] === 'mw') { mwData = d; } else { constData = d; }
+					schedule(0);
+				}).catch(function (err) {
+					if (window.console) {
+						console.error('Astronet Atlas heatmap:', err);
+					}
+				});
+			}
+			btn.addEventListener('click', function () { apply(btn.getAttribute('aria-pressed') !== 'true'); });
+			if (store(b[1]) === 'on') {
+				apply(true);
+			}
+		});
 	}
 
 	// ------------------------------------------------------------ zoom og træk
@@ -744,6 +940,7 @@
 			allData.images.forEach(prepare);
 			setupTools();
 			applyFilter();
+			setupSkyButtons();
 		})
 		.catch(function (err) {
 			ctx.fillStyle = '#ccc';

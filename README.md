@@ -16,12 +16,12 @@ deepsky-billeder via [nova.astrometry.net](https://nova.astrometry.net) og samle
 - **Klik på en billedramme** på kortet: En popup viser billedet, fotograf, dato, felt og links. Hvis flere billeder overlapper, vises de som en liste.
 - **Søg objekt:** Skriv fx `M42`, `NGC 7000` eller `IC 1396`, og kortet zoomer ind på objektet. Er der endnu ingen billeder af det, slås navnet op hos CDS, så kortet stadig viser, hvor det er.
 - **Fotograf-filter:** Skriv et eller flere navne adskilt af komma (`Rudi, Anders`), og kortet, heatmappen og listerne viser kun deres billeder. Et delvist navn er nok, og filteret kommer med i adressen, så visningen kan deles.
-- **Stjernebilleder:** Linjer og navne for alle 88 stjernebilleder som et lag, der slås til og fra med knappen **Stjernebilleder**. Navnene kan vises på dansk (fra lex.dk) eller engelsk (de officielle IAU-navne). Ved hele himlen vises kun de store stjernebilleders navne.
+- **Stjernebilleder og grænser:** Linjer og navne for alle 88 stjernebilleder, og de officielle IAU-grænser, som to lag, der slås til og fra med knapperne **Stjernebilleder** og **Grænser** på både himmelkortet og heatmappen. Navnene kan vises på dansk (fra lex.dk) eller engelsk (de officielle IAU-navne). Ved hele himlen vises kun de store stjernebilleders navne.
 - **Heat-lag på himmelkortet:** Hvert billedes felt fyldes halvgennemsigtigt rødt, så steder med mange billeder bliver rødere. Slås til og fra med knappen **Heat-lag**, og browseren husker valget.
 - **Fuld skærm:** Knappen **Fuld skærm** viser kortet over hele skærmen med knapper, søgning og fotograf-filter i en bjælke nederst. Esc eller knappen igen lukker.
 - **Mobil:** Knapperne vises som ikoner, popuppen glider op fra bunden af kortet, og heatmappen tegnes i telefonens opløsning og kan zoomes med to fingre.
 - **Nulstil kort:** Knappen bringer kortet tilbage til startvisningen og fjerner billeder, der er lagt på himlen.
-- **Heatmap** (`/app.php/atlas/heatmap`): Hele himlen som ét fladt kort, hvor hvert felt er malet i gennemsigtig rød ligesom heat-laget: ét billede giver en svag rød, og jo flere der overlapper, jo rødere. Kan zoomes (musehjul eller knapper) og flyttes (træk). Klik et sted for at åbne det på himmelkortet.
+- **Heatmap** (`/app.php/atlas/heatmap`): Hele himlen som ét fladt kort, hvor hvert felt er malet i gennemsigtig rød ligesom heat-laget: ét billede giver en svag rød, og jo flere der overlapper, jo rødere. Kan zoomes (musehjul eller knapper) og flyttes (træk). Knappen **Mælkevejen** viser Mælkevejen svagt i baggrunden. Klik et sted for at åbne det på himmelkortet.
 - **"Oppe i aften"** og **"Mest fotograferet"** i sidekolonnen.
 - **Om & credits** (`/app.php/atlas/om`) med version, copyright og tak til de tjenester, der bruges.
 - **Fotografen bestemmer:** Hvert medlem kan selv skjule sine billeder i atlasset.
@@ -235,7 +235,7 @@ nogen forsøg, og ingen billeder bliver markeret som fejlet.
 
 - [Astrometry.net](https://astrometry.net) for platesolving
 - [Aladin Lite](https://aladin.cds.unistra.fr/AladinLite/) fra CDS, Strasbourg, for himmelkortet
-- [d3-celestial](https://github.com/ofrohn/d3-celestial) af Olaf Frohn (BSD-licens) for stjernebillederne, og
+- [d3-celestial](https://github.com/ofrohn/d3-celestial) af Olaf Frohn (BSD-licens) for stjernebilledernes linjer og grænser samt Mælkevejens omrids, og
   [lex.dk](https://lex.dk/stjernebilleder) for de danske navne
 - DSS2 for baggrundsbilledet
 

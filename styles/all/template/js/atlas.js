@@ -508,12 +508,15 @@
 		});
 	}
 
-	// -------------------------------------------------------------- stjernebilleder
+	// -------------------------------------------------------------- stjernebilleder og grænser
 
 	var CONST_KEY = 'astronetAtlasConst';
+	var BORDERS_KEY = 'astronetAtlasBorders';
 	var CONST_LANG_KEY = 'astronetAtlasConstLang';
 	var constData = null;
+	var constLoading = null;
 	var constLines = null;
+	var borderLines = null;
 	var constLabels = null;
 	var constRank = 0;
 
@@ -527,6 +530,11 @@
 		return null;
 	}
 
+	function pressed(id) {
+		var b = document.getElementById(id);
+		return !!b && b.getAttribute('aria-pressed') === 'true';
+	}
+
 	function constLang() {
 		var sel = document.getElementById('atlas-const-lang');
 		return sel ? sel.value : (cfg.lang || 'en');
@@ -537,12 +545,29 @@
 		return fov > 120 ? 1 : fov > 60 ? 2 : 3;
 	}
 
-	function drawConstLabels() {
-		if (!aladin || !constData) {
-			return;
+	function loadConst() {
+		if (constData) {
+			return Promise.resolve(constData);
 		}
+		if (!constLoading) {
+			constLoading = fetch(cfg.constUrl, { credentials: 'same-origin' })
+				.then(function (r) { return r.json(); })
+				.then(function (d) {
+					constData = d;
+					return d;
+				});
+		}
+		return constLoading;
+	}
+
+	/** Navnene vises, når stjernebilleder eller grænser er tændt */
+	function drawConstLabels() {
 		if (constLabels) {
 			aladin.removeOverlay(constLabels);
+			constLabels = null;
+		}
+		if (!aladin || !constData || !(pressed('atlas-const-toggle') || pressed('atlas-borders-toggle'))) {
+			return;
 		}
 		var lang = constLang();
 		constRank = rankFor(aladin.getFov()[0]);
@@ -551,78 +576,74 @@
 			displayLabel: true, labelColumn: 'n', labelColor: 'rgba(160, 190, 255, 0.9)', labelFont: '13px sans-serif'
 		});
 		aladin.addCatalog(constLabels);
-		constLabels.addSources(constData.filter(function (c) { return c.rank <= constRank; }).map(function (c) {
+		constLabels.addSources(constData.constellations.filter(function (c) { return c.rank <= constRank; }).map(function (c) {
 			return A.source(c.ra, c.dec, { n: lang === 'da' ? c.da : c.en });
 		}));
 	}
 
-	function drawConst() {
-		if (!aladin || !constData) {
-			return;
-		}
-		if (!constLines) {
-			constLines = A.graphicOverlay({ name: t('LAYER_CONST'), color: 'rgba(120, 160, 255, 0.55)', lineWidth: 1.2 });
-			aladin.addOverlay(constLines);
-			constData.forEach(function (c) {
-				c.lines.forEach(function (seg) {
-					if (seg.length >= 2) {
-						constLines.add(A.polyline(seg));
-					}
-				});
-			});
-		}
-		drawConstLabels();
+	function polylineLayer(name, color, width, lines) {
+		var layer = A.graphicOverlay({ name: name, color: color, lineWidth: width });
+		aladin.addOverlay(layer);
+		lines.forEach(function (seg) {
+			if (seg.length >= 2) {
+				layer.add(A.polyline(seg));
+			}
+		});
+		return layer;
 	}
 
-	function setConst(on) {
-		var btn = document.getElementById('atlas-const-toggle');
+	/** Tænder/slukker stjernebilledlinjer (which = 'const') eller grænser (which = 'borders') */
+	function setSkyLayer(which, on) {
+		var id = which === 'const' ? 'atlas-const-toggle' : 'atlas-borders-toggle';
+		var btn = document.getElementById(id);
 		if (btn) {
 			btn.setAttribute('aria-pressed', on ? 'true' : 'false');
 		}
-		store(CONST_KEY, on ? 'on' : 'off');
+		store(which === 'const' ? CONST_KEY : BORDERS_KEY, on ? 'on' : 'off');
 		if (!aladin) {
 			return;
 		}
-		if (!on) {
-			if (constLines) { constLines.hide(); }
-			if (constLabels) { constLabels.hide(); }
-			return;
-		}
-		if (constData) {
-			if (constLines) { constLines.show(); }
-			drawConstLabels();
-			return;
-		}
-		fetch(cfg.constUrl, { credentials: 'same-origin' })
-			.then(function (r) { return r.json(); })
-			.then(function (d) {
-				constData = d.constellations || [];
-				drawConst();
-			})
-			.catch(function (err) {
-				if (window.console) {
-					console.error('Astronet Atlas: stjernebilleder', err);
+		loadConst().then(function (d) {
+			if (which === 'const') {
+				if (on && !constLines) {
+					var segs = [];
+					d.constellations.forEach(function (c) { segs = segs.concat(c.lines); });
+					constLines = polylineLayer(t('LAYER_CONST'), 'rgba(120, 160, 255, 0.55)', 1.2, segs);
+				} else if (constLines) {
+					if (on) { constLines.show(); } else { constLines.hide(); }
 				}
-			});
+			} else {
+				if (on && !borderLines) {
+					borderLines = polylineLayer(t('LAYER_BORDERS'), 'rgba(110, 200, 170, 0.45)', 1, d.borders || []);
+				} else if (borderLines) {
+					if (on) { borderLines.show(); } else { borderLines.hide(); }
+				}
+			}
+			drawConstLabels();
+		}).catch(function (err) {
+			if (window.console) {
+				console.error('Astronet Atlas: stjernebilleder', err);
+			}
+		});
 	}
 
 	function setupConst() {
-		var btn = document.getElementById('atlas-const-toggle');
 		var sel = document.getElementById('atlas-const-lang');
 		if (sel) {
 			sel.value = store(CONST_LANG_KEY) || cfg.lang || 'en';
 			sel.addEventListener('change', function () {
 				store(CONST_LANG_KEY, sel.value);
-				if (btn && btn.getAttribute('aria-pressed') === 'true') {
-					drawConstLabels();
-				}
+				drawConstLabels();
 			});
 		}
-		if (btn) {
-			btn.addEventListener('click', function () {
-				setConst(btn.getAttribute('aria-pressed') !== 'true');
-			});
-		}
+		[['atlas-const-toggle', 'const'], ['atlas-borders-toggle', 'borders']].forEach(function (pair) {
+			var btn = document.getElementById(pair[0]);
+			if (btn) {
+				btn.addEventListener('click', function () {
+					setSkyLayer(pair[1], btn.getAttribute('aria-pressed') !== 'true');
+				});
+			}
+		});
 	}
 
 	// -------------------------------------------------------------- kortet og lagene
@@ -732,14 +753,16 @@
 
 		// Stjernebilledernes navne tyndes ud ved hele himlen
 		aladin.on('zoomChanged', function (fov) {
-			var on = document.getElementById('atlas-const-toggle');
-			if (constData && on && on.getAttribute('aria-pressed') === 'true' && rankFor(fov) !== constRank) {
+			if (constData && rankFor(fov) !== constRank) {
 				drawConstLabels();
 			}
 		});
 
 		if (store(CONST_KEY) === 'on') {
-			setConst(true);
+			setSkyLayer('const', true);
+		}
+		if (store(BORDERS_KEY) === 'on') {
+			setSkyLayer('borders', true);
 		}
 	}
 
