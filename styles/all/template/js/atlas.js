@@ -709,7 +709,7 @@
 			showReticle: false,
 			showSimbadPointerControl: false,
 			showCooGridControl: true,
-			showFullscreenControl: true,
+			showFullscreenControl: false,   // vores egen fuldskærm tager knapperne med
 			showLayersControl: true,
 			showFrame: false
 		});
@@ -767,6 +767,103 @@
 		heatBtn.setAttribute('aria-pressed', heatWanted() ? 'true' : 'false');
 		heatBtn.addEventListener('click', function () {
 			setHeat(heatBtn.getAttribute('aria-pressed') !== 'true');
+		});
+	}
+
+	// -------------------------------------------------------------- fuldskærm (med vores knapper)
+
+	var fsOn = false;
+	var fsMoved = [];             // [element, pladsholder] for knapperne, der flyttes ind i kortet
+	var fsBar = null;
+
+	function nudgeAladin() {
+		// Aladin tegner om, når vinduet skifter størrelse
+		[50, 300].forEach(function (ms) {
+			setTimeout(function () { window.dispatchEvent(new Event('resize')); }, ms);
+		});
+	}
+
+	function setFsButton() {
+		var btn = document.getElementById('atlas-fs');
+		if (!btn) {
+			return;
+		}
+		btn.setAttribute('aria-pressed', fsOn ? 'true' : 'false');
+		var icon = btn.querySelector('.icon');
+		if (icon) {
+			icon.className = 'icon fa-fw ' + (fsOn ? 'fa-compress' : 'fa-arrows-alt');
+		}
+		var txt = btn.querySelector('.atlas-btn-text');
+		if (txt) {
+			txt.textContent = ' ' + (fsOn ? btn.getAttribute('data-exit') : btn.getAttribute('data-enter'));
+		}
+	}
+
+	function enterFs() {
+		if (fsOn) {
+			return;
+		}
+		fsOn = true;
+		fsBar = document.createElement('div');
+		fsBar.className = 'atlas-fs-bar';
+		['mousedown', 'mouseup', 'click', 'wheel', 'touchstart', 'pointerdown'].forEach(function (ev) {
+			fsBar.addEventListener(ev, function (e) { e.stopPropagation(); });
+		});
+		Array.prototype.forEach.call(document.querySelectorAll('.atlas-toolbar, .atlas-tools'), function (el) {
+			var mark = document.createComment('atlas-fs');
+			el.parentNode.insertBefore(mark, el);
+			fsMoved.push([el, mark]);
+			fsBar.appendChild(el);
+		});
+		root.appendChild(fsBar);
+		root.classList.add('atlas-fs');
+		document.documentElement.classList.add('atlas-fs-page');
+		// Rigtig fuldskærm, hvor browseren kan (ikke iPhone): ellers fylder kortet bare vinduet
+		if (root.requestFullscreen) {
+			root.requestFullscreen().catch(function () { /* kun vinduet */ });
+		}
+		setFsButton();
+		nudgeAladin();
+	}
+
+	function exitFs() {
+		if (!fsOn) {
+			return;
+		}
+		fsOn = false;
+		if (document.fullscreenElement && document.exitFullscreen) {
+			document.exitFullscreen().catch(function () {});
+		}
+		fsMoved.forEach(function (pair) {
+			pair[1].parentNode.insertBefore(pair[0], pair[1]);
+			pair[1].remove();
+		});
+		fsMoved = [];
+		if (fsBar) {
+			fsBar.remove();
+			fsBar = null;
+		}
+		root.classList.remove('atlas-fs');
+		document.documentElement.classList.remove('atlas-fs-page');
+		closePopup();
+		setFsButton();
+		nudgeAladin();
+	}
+
+	document.addEventListener('fullscreenchange', function () {
+		if (!document.fullscreenElement && fsOn) {
+			exitFs();
+		}
+	});
+	document.addEventListener('keydown', function (e) {
+		if (e.key === 'Escape' && fsOn) {
+			exitFs();
+		}
+	});
+	var fsBtn = document.getElementById('atlas-fs');
+	if (fsBtn) {
+		fsBtn.addEventListener('click', function () {
+			if (fsOn) { exitFs(); } else { enterFs(); }
 		});
 	}
 

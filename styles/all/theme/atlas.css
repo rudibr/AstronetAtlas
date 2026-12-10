@@ -217,3 +217,70 @@
 .atlas-about h3 { margin-top: 16px; }
 .atlas-about h3:first-child { margin-top: 4px; }
 .atlas-about ul { margin: 6px 0 0 20px; line-height: 1.7; }
+
+/* ---------------------------------------------------------------- fuldskærm */
+.atlas-sky.atlas-fs {
+	position: fixed !important;
+	inset: 0;
+	width: 100vw !important;
+	height: 100vh !important;
+	height: 100dvh !important;
+	min-height: 0;
+	z-index: 10000;
+	border-radius: 0;
+}
+html.atlas-fs-page, html.atlas-fs-page body { overflow: hidden; }
+.atlas-fs-bar {
+	position: absolute;
+	left: 50%;
+	bottom: 34px;
+	transform: translateX(-50%);
+	z-index: 1001;
+	max-width: calc(100% - 20px);
+	padding: 6px 8px;
+	background: rgba(10, 12, 20, 0.78);
+	border: 1px solid rgba(255, 255, 255, 0.15);
+	border-radius: 8px;
+	color: #e8e8e8;
+}
+.atlas-fs-bar .atlas-toolbar, .atlas-fs-bar .atlas-tools { margin: 0; justify-content: center; }
+.atlas-fs-bar .atlas-tools { margin-top: 6px; }
+.atlas-fs-bar .atlas-field { color: #e8e8e8; }
+.atlas-fs-bar .atlas-muted, .atlas-fs-bar .atlas-search-msg { color: #c8c8c8; }
+.atlas-fs-bar .atlas-search-msg a { color: #9fc5e8; }
+.atlas-skypop { z-index: 1002; }
+#atlas-fs[aria-pressed="true"] { background: #444; color: #fff; }
+
+/* ---------------------------------------------------------------- heatmap-knapper */
+.atlas-heat-controls-small button { width: 26px; height: 26px; font-size: 16px; }
+
+/* ---------------------------------------------------------------- små skærme */
+@media (max-width: 700px) {
+	.atlas-toolbar { gap: 4px; }
+	.atlas-toolbar .button { padding: 4px 8px; }
+	.atlas-btn-text { display: none; }
+	.atlas-tools { gap: 6px; }
+	.atlas-field { flex: 1 1 100%; }
+	.atlas-field > span { min-width: 90px; }
+	.atlas-field .inputbox { flex: 1; width: auto; min-width: 0; }
+	.atlas-sky { height: 65vh; min-height: 340px; }
+	.atlas-sky.atlas-fs { height: 100dvh !important; }
+	.atlas-fs-bar { bottom: 28px; padding: 5px; width: calc(100% - 16px); }
+	.atlas-fs-bar .atlas-tools { display: none; }   /* på mobil: kun knapperne i fuldskærm */
+
+	/* Popuppen som en skuffe i bunden af kortet, i fuld bredde */
+	.atlas-skypop {
+		left: 8px !important;
+		right: 8px;
+		top: auto !important;
+		bottom: 8px;
+		width: auto;
+		max-height: 70%;
+	}
+	.atlas-skypop .atlas-popup img { max-height: 32vh; width: 100%; object-fit: contain; background: #05070d; }
+	.atlas-fs .atlas-skypop { bottom: 80px; }
+
+	.atlas-heat-legend { flex-wrap: wrap; }
+	.atlas-heat-legend canvas { width: 140px; }
+	#atlas-heat-stats { flex-basis: 100%; }
+}

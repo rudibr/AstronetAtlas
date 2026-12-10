@@ -24,9 +24,35 @@
 	// Akkumuleringsbuffer for det synlige udsnit (altid 2:1 som plotområdet)
 	var AW = 1440, AH = 720;
 	var UNIT = 3;                 // hvert billede lægger 3 til (max 85 overlap pr. pixel)
-	var M = { l: 70, r: 70, t: 38, b: 44 };
-	var PW = canvas.width - M.l - M.r, PH = canvas.height - M.t - M.b;
+	// Lærredet følger skærmens størrelse og opløsning, så tekst og knapper har normal størrelse på mobil
+	var U = 1;                    // 1 CSS-pixel i lærredspixels (devicePixelRatio)
+	var FS = 13;                  // skriftstørrelse i lærredspixels
+	var FONT = '13px sans-serif';
+	var M = { l: 62, r: 62, t: 30, b: 34 };
+	var PW = 0, PH = 0;
 	var ctx = canvas.getContext('2d');
+
+	function layout() {
+		U = Math.min(2, window.devicePixelRatio || 1);
+		var cssW = Math.max(280, canvas.parentNode.clientWidth - 16);
+		var small = cssW < 640;
+		FS = Math.round((small ? 10.5 : 13) * U);
+		FONT = FS + 'px sans-serif';
+		M = { l: (small ? 34 : 56) * U, r: (small ? 34 : 56) * U, t: (small ? 18 : 28) * U, b: (small ? 22 : 32) * U };
+		canvas.width = Math.round(cssW * U);
+		PW = canvas.width - M.l - M.r;
+		PH = Math.round(PW / 2);              // himlen er 360° × 180°: altid 2:1
+		canvas.height = PH + M.t + M.b;
+		canvas.style.width = cssW + 'px';
+		canvas.style.height = Math.round(canvas.height / U) + 'px';
+		var ctl = document.querySelector('.atlas-heat-controls');
+		if (ctl) {
+			ctl.style.top = Math.round(8 + M.t / U + 6) + 'px';
+			ctl.style.right = Math.round(8 + M.r / U + 6) + 'px';
+			ctl.classList.toggle('atlas-heat-controls-small', small);
+		}
+	}
+	layout();
 
 	var data = null;           // det, der tegnes (efter fotograf-filteret)
 	var allData = null;
@@ -242,8 +268,8 @@
 
 	// ------------------------------------------------------------ gitter og akser
 
-	var RA_STEPS = [15, 7.5, 3.75, 2.5, 1.25, 0.5, 0.25, 0.125];     // 1h, 30m, 15m, 10m, 5m, 2m, 1m, 30s
-	var DEC_STEPS = [10, 5, 2, 1, 0.5, 0.25, 0.1, 0.05];
+	var RA_STEPS = [90, 45, 30, 15, 7.5, 3.75, 2.5, 1.25, 0.5, 0.25, 0.125];  // 6h, 3h, 2h, 1h, 30m … 30s
+	var DEC_STEPS = [30, 20, 10, 5, 2, 1, 0.5, 0.25, 0.1, 0.05];
 
 	function pickStep(steps, span, target) {
 		for (var i = 0; i < steps.length; i++) {
@@ -285,8 +311,9 @@
 			ctx.fillRect(M.l, top, PW, M.t + PH - top);
 		}
 
-		var raStep = pickStep(RA_STEPS, e.sra, 8);
-		var decStep = pickStep(DEC_STEPS, e.sdec, 6);
+		// Antal etiketter efter pladsen, så de ikke overlapper på smalle skærme
+		var raStep = pickStep(RA_STEPS, e.sra, Math.max(3, Math.min(10, PW / (FS * 4.5))));
+		var decStep = pickStep(DEC_STEPS, e.sdec, Math.max(3, Math.min(8, PH / (FS * 2.6))));
 		var raStart = Math.ceil((e.raLeft - e.sra) / raStep) * raStep;
 		var decStart = Math.ceil((e.decTop - e.sdec) / decStep) * decStep;
 		ctx.lineWidth = 1;
@@ -307,9 +334,9 @@
 			ctx.beginPath(); ctx.moveTo(M.l, hy); ctx.lineTo(M.l + PW, hy); ctx.stroke();
 			ctx.setLineDash([]);
 			ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-			ctx.font = '15px sans-serif';
+			ctx.font = FONT;
 			ctx.textAlign = 'left';
-			ctx.fillText(t('HEAT_HORIZON'), M.l + 8, hy + 20);
+			ctx.fillText(t('HEAT_HORIZON'), M.l + 6 * U, hy + FS + 4 * U);
 		}
 		ctx.restore();
 
@@ -318,23 +345,23 @@
 
 		// Akseetiketter
 		ctx.fillStyle = '#c9c9c9';
-		ctx.font = '15px sans-serif';
+		ctx.font = FONT;
 		ctx.textAlign = 'center';
 		for (ra = raStart; ra <= e.raLeft + 1e-9; ra += raStep) {
 			x = M.l + (e.raLeft - ra) / e.sra * PW;
-			if (x < M.l + 14 || x > M.l + PW - 14) { continue; }
+			if (x < M.l + 2 * FS || x > M.l + PW - 2 * FS) { continue; }
 			var lab = raLabel(ra, raStep);
-			ctx.fillText(lab, x, M.t - 12);
-			ctx.fillText(lab, x, M.t + PH + 26);
+			ctx.fillText(lab, x, M.t - 6 * U);
+			ctx.fillText(lab, x, M.t + PH + FS + 4 * U);
 		}
 		for (d = decStart; d <= e.decTop + 1e-9; d += decStep) {
 			y = M.t + (e.decTop - d) / e.sdec * PH;
-			if (y < M.t + 8 || y > M.t + PH - 4) { continue; }
+			if (y < M.t + FS || y > M.t + PH - 4 * U) { continue; }
 			var dl = decLabel(d, decStep);
 			ctx.textAlign = 'right';
-			ctx.fillText(dl, M.l - 10, y + 5);
+			ctx.fillText(dl, M.l - 5 * U, y + FS * 0.35);
 			ctx.textAlign = 'left';
-			ctx.fillText(dl, M.l + PW + 10, y + 5);
+			ctx.fillText(dl, M.l + PW + 5 * U, y + FS * 0.35);
 		}
 
 		var zl = document.getElementById('atlas-heat-zoomlevel');
@@ -429,12 +456,46 @@
 	var tip = document.getElementById('atlas-heat-tip');
 	var wrap = document.getElementById('atlas-heat-wrap');
 	var drag = null;
+	var pointers = {};            // aktive fingre/mus: id -> {x, y}
+	var pinch = null;
+	var gesture = false;          // et knib i gang: intet klik, før alle fingre er løftet
+
+	function pinchState() {
+		var ids = Object.keys(pointers);
+		var a = pointers[ids[0]], b = pointers[ids[1]];
+		var r = canvas.getBoundingClientRect();
+		return {
+			dist: Math.hypot(a.x - b.x, a.y - b.y),
+			mid: {
+				x: ((a.x + b.x) / 2 - r.left) * canvas.width / r.width - M.l,
+				y: ((a.y + b.y) / 2 - r.top) * canvas.height / r.height - M.t
+			}
+		};
+	}
 
 	canvas.addEventListener('pointerdown', function (ev) {
-		drag = { x: ev.clientX, y: ev.clientY, ra: view.ra, dec: view.dec, moved: false };
+		pointers[ev.pointerId] = { x: ev.clientX, y: ev.clientY };
 		canvas.setPointerCapture(ev.pointerId);
+		if (Object.keys(pointers).length >= 2) {
+			pinch = pinchState();
+			gesture = true;                         // et knib er aldrig et klik
+			drag = null;
+			return;
+		}
+		drag = { x: ev.clientX, y: ev.clientY, ra: view.ra, dec: view.dec, moved: false };
 	});
 	canvas.addEventListener('pointermove', function (ev) {
+		if (pointers[ev.pointerId]) {
+			pointers[ev.pointerId] = { x: ev.clientX, y: ev.clientY };
+		}
+		if (pinch && Object.keys(pointers).length === 2) {
+			var now = pinchState();
+			if (pinch.dist > 0 && now.dist > 0) {
+				zoomAt(now.dist / pinch.dist, now.mid);
+			}
+			pinch = now;
+			return;
+		}
 		if (!drag) {
 			showTip(ev);
 			return;
@@ -442,30 +503,53 @@
 		var r = canvas.getBoundingClientRect();
 		var dx = (ev.clientX - drag.x) * canvas.width / r.width;
 		var dy = (ev.clientY - drag.y) * canvas.height / r.height;
-		if (Math.abs(dx) + Math.abs(dy) > 4) {
+		if (Math.abs(dx) + Math.abs(dy) > 4 * U) {
 			drag.moved = true;
 			canvas.classList.add('atlas-heat-dragging');
 			tip.style.display = 'none';
 		}
 		if (drag.moved) {
-			var s = spans(view);
-			view.ra = drag.ra + dx / PW * s.ra;
-			view.dec = drag.dec + dy / PH * s.dec;
+			var sp = spans(view);
+			view.ra = drag.ra + dx / PW * sp.ra;
+			view.dec = drag.dec + dy / PH * sp.dec;
 			clampView(view);
 			schedule(150);
 		}
 	});
-	canvas.addEventListener('pointerup', function (ev) {
+	function pointerEnd(ev, cancelled) {
+		delete pointers[ev.pointerId];
+		var left = Object.keys(pointers).length;
+		if (left < 2) {
+			pinch = null;
+		}
+		if (gesture) {
+			drag = null;
+			canvas.classList.remove('atlas-heat-dragging');
+			if (left === 0) {
+				gesture = false;
+			}
+			return;
+		}
 		var wasDrag = drag && drag.moved;
 		drag = null;
 		canvas.classList.remove('atlas-heat-dragging');
-		if (!wasDrag) {
+		if (!wasDrag && !cancelled) {
 			openOnMap(ev);
 		}
-	});
-	canvas.addEventListener('pointercancel', function () {
-		drag = null;
-		canvas.classList.remove('atlas-heat-dragging');
+	}
+	canvas.addEventListener('pointerup', function (ev) { pointerEnd(ev, false); });
+	canvas.addEventListener('pointercancel', function (ev) { pointerEnd(ev, true); });
+
+	// Ny størrelse (fx mobil drejet): tegn i den nye opløsning
+	var resizeTimer = null;
+	window.addEventListener('resize', function () {
+		clearTimeout(resizeTimer);
+		resizeTimer = setTimeout(function () {
+			layout();
+			if (data) {
+				draw();
+			}
+		}, 200);
 	});
 
 	function bindButton(id, fn) {
