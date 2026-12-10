@@ -1,0 +1,22 @@
+[Unit]
+Description=Astronet Atlas solver API (astrometry.net)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=atlas
+Group=atlas
+EnvironmentFile=/etc/atlas-solver.env
+ExecStart=/usr/bin/python3 /opt/atlas-solver/atlas_solver_api.py
+Restart=always
+RestartSec=5
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/atlas-solver
+
+[Install]
+WantedBy=multi-user.target

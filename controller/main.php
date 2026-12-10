@@ -98,11 +98,17 @@ class main
 		// Alle objekter i de viste billeder, til navne-overlayet
 		$ids = array_map('intval', array_column($rows, 'attach_id'));
 		$labels = [];
-		$result = $this->db->sql_query('SELECT attach_id, slug, name, x_frac, y_frac, is_main
-			FROM ' . $this->objects_table . ' WHERE ' . $this->db->sql_in_set('attach_id', $ids));
+		$result = $this->db->sql_query('SELECT attach_id, slug, name, x_frac, y_frac, is_main, radius_px
+			FROM ' . $this->objects_table . ' WHERE ' . $this->db->sql_in_set('attach_id', $ids) . '
+			ORDER BY radius_px DESC');
 		while ($row = $this->db->sql_fetchrow($result))
 		{
-			$labels[(int) $row['attach_id']][] = $row;
+			$id = (int) $row['attach_id'];
+			// Højst 12 navne pr. billede (de største), men altid sidens eget objekt og hovedobjektet
+			if (!isset($labels[$id]) || count($labels[$id]) < 12 || $row['slug'] === $slug || $row['is_main'])
+			{
+				$labels[$id][] = $row;
+			}
 		}
 		$this->db->sql_freeresult($result);
 

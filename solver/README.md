@@ -1,0 +1,133 @@
+# Astronet Atlas – solver API for your own server
+
+A small web service that lets the Astronet Atlas extension use **your own astrometry.net server**
+instead of nova.astrometry.net. It answers the same requests as nova, runs `solve-field` on each
+image, and finds the deep-sky objects in the field from the free
+[OpenNGC](https://github.com/mattiaverga/OpenNGC) catalogue.
+
+- A single Python file that uses only the standard library, so nothing extra needs to be installed.
+- Protected by an API key that you enter in the phpBB ACP.
+- One image is solved at a time, and the queue survives restarts.
+- The uploaded image is deleted right after solving, and finished jobs after 7 days.
+
+## Requirements
+
+- Ubuntu/Debian with astrometry.net (`solve-field`) and index files installed, for example with
+  `setup-astrometry-vps.sh`.
+- Python 3.8 or newer (already on Ubuntu).
+- A free TCP port, 8080 by default, that the forum's web host can reach.
+
+## Installation (about 5 minutes)
+
+### 1. Copy the files to the server
+
+From your own computer, in the folder that holds the three files from `solver/`:
+
+```bash
+scp atlas_solver_api.py atlas-solver.service install-solver.sh root@179.198.208.193:/root/
+```
+
+(Or, if the GitHub repository is public, run this on the server:
+`git clone https://github.com/rudibr/AstronetAtlas.git && cd AstronetAtlas/solver`)
+
+### 2. Run the install script on the server
+
+```bash
+ssh root@179.198.208.193
+cd /root
+bash install-solver.sh
+```
+
+The script:
+- creates the system user `atlas` and the working folder `/var/lib/atlas-solver`
+- installs the program in `/opt/atlas-solver` and the service `atlas-solver`
+- creates a random API key in `/etc/atlas-solver.env`, readable only by root
+- opens port 8080 in `ufw`
+- starts the service and checks that it answers
+
+At the end it prints the two values you need:
+
+```
+  Solver server:  http://179.198.208.193:8080
+  API key:        3f9c...e1
+```
+
+### 3. Open the port at Hostinger as well
+
+If the VPS firewall in **hPanel › VPS › Firewall** is switched on, add a rule that allows
+**incoming TCP on port 8080**. Without it, the forum can't reach the server, and you'll see
+`Connection timeout` in the ACP log.
+
+Check from your own computer: opening `http://179.198.208.193:8080/` in a browser should show
+*Astronet Atlas solver 0.1.0 is running.*
+
+### 4. Set up the extension in phpBB
+
+**ACP › Extensions › Astronet Atlas › Settings:**
+
+| Field | Value |
+|---|---|
+| Solver server | `http://179.198.208.193:8080` |
+| API key | the key from step 2 |
+| Enable plate solving | Yes |
+
+Click **Submit**, then **Run now**. The log should show `sent to the solver`, and after the next
+run `solved (RA …, Dec …)`.
+
+## Everyday use
+
+```bash
+journalctl -u atlas-solver -f          # follow the log
+systemctl restart atlas-solver         # restart
+systemctl status atlas-solver          # status
+grep ATLAS_API_KEY /etc/atlas-solver.env   # show the key
+```
+
+New API key: delete the `ATLAS_API_KEY` line from `/etc/atlas-solver.env`, run
+`bash install-solver.sh` again, and enter the new key in the ACP.
+
+Update: copy the new files to the server and run `bash install-solver.sh` again. The key is kept.
+
+## Settings
+
+Set in `/etc/atlas-solver.env`, then `systemctl restart atlas-solver`:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ATLAS_API_KEY` | (generated) | The key the extension logs in with |
+| `ATLAS_PORT` | `8080` | Port |
+| `ATLAS_CPULIMIT` | `180` | Max seconds per image |
+| `ATLAS_DOWNSAMPLE` | `2` | Shrinks images before star detection (faster; use `1` for small images) |
+| `ATLAS_SOLVE_ARGS` | | Extra `solve-field` arguments, e.g. `--scale-units arcsecperpix --scale-low 0.5 --scale-high 10` |
+| `ATLAS_MAX_UPLOAD` | `25` | Max image size in MB |
+| `ATLAS_KEEP_DAYS` | `7` | Delete finished jobs after this many days |
+
+## Index files and narrow fields
+
+Index files 4107–4119 and 4208–4219 cover fields wider than about 0.5°. Deep-sky images taken at
+long focal lengths (galaxy close-ups with fields of 10–30′) also need **4200–4207**. They are large
+(tens of GB), so check the disk space first. If many images come back as "Could not be solved" in
+the ACP, this is usually why.
+
+If the server runs out of memory, remove the line `inparallel` from `/etc/astrometry.cfg`. The index
+files are then read one at a time, which is slower but uses much less RAM.
+
+## HTTPS (optional)
+
+Over `http://`, images and the API key travel unencrypted. For HTTPS, point a subdomain (e.g.
+`solver.astronet.dk`) at the server and put it behind Caddy or nginx with Let's Encrypt, with a
+reverse proxy to `127.0.0.1:8080`. Then set `ATLAS_BIND=127.0.0.1`, close port 8080 in the
+firewall, and use `https://solver.astronet.dk` as the solver server in the ACP.
+
+## Troubleshooting
+
+| In the ACP log | Cause |
+|---|---|
+| `Connection timeout` | The port is closed in `ufw` or the Hostinger firewall, or the service isn't running (`systemctl status atlas-solver`). |
+| `bad apikey` | The key in the ACP doesn't match `/etc/atlas-solver.env`. |
+| Many "Could not be solved" | Missing index files for narrow fields (see above). |
+
+## Licence
+
+GNU GPL v2. Object data: OpenNGC by Mattia Verga, CC BY-SA 4.0, downloaded automatically
+the first time the service starts.

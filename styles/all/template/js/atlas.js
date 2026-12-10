@@ -148,7 +148,14 @@
 		}
 		try {
 			var name = 'astronet-' + img.id;
-			var layer = A.image(img.full, { name: name, imgFormat: img.fmt, wcs: img.w });
+			// solve-field tæller pixelrækker fra toppen af en JPG/PNG, Aladin (FITS-standard) fra bunden.
+			// Spejl WCS'en lodret: y' = NAXIS2 + 1 - y
+			var w = {};
+			Object.keys(img.w).forEach(function (k) { w[k] = img.w[k]; });
+			w.CRPIX2 = w.NAXIS2 + 1 - w.CRPIX2;
+			w.CD1_2 = -w.CD1_2;
+			w.CD2_2 = -w.CD2_2;
+			var layer = A.image(img.full, { name: name, imgFormat: img.fmt, wcs: w });
 			aladin.setOverlayImageLayer(layer, name);
 			aladin.gotoRaDec(img.ra, img.dec);
 			aladin.setFoV(Math.max(0.2, img.r * 2.4));

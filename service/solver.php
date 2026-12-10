@@ -133,8 +133,8 @@ class solver
 					{
 						if (!empty($sub['processing_finished']))
 						{
-							$this->update($id, ['status' => 'failed', 'error_msg' => 'nova kunne ikke læse billedet']);
-							$this->log("#$id: kunne ikke læses af nova");
+							$this->update($id, ['status' => 'failed', 'error_msg' => 'solveren kunne ikke læse billedet']);
+							$this->log("#$id: kunne ikke læses af solveren");
 						}
 						else
 						{
@@ -175,7 +175,7 @@ class solver
 		$id = (int) $row['attach_id'];
 		if ((int) $row['submitted_at'] < time() - self::GIVE_UP_AFTER)
 		{
-			$this->update($id, ['status' => 'error', 'error_msg' => 'timeout hos nova']);
+			$this->update($id, ['status' => 'error', 'error_msg' => 'timeout hos solveren']);
 			$this->log("#$id: opgivet efter 2 døgn i kø");
 		}
 		else
@@ -430,7 +430,7 @@ class solver
 				$subid = $this->nova->upload($path, $row['real_filename'], $row['mimetype']);
 				$data += ['status' => 'submitted', 'nova_subid' => $subid, 'nova_jobid' => 0,
 					'submitted_at' => time(), 'checked_at' => time(), 'error_msg' => ''];
-				$this->log("#$id: sendt til nova (submission $subid)");
+				$this->log("#$id: sendt til solveren (submission $subid)");
 			}
 			catch (\Exception $e)
 			{

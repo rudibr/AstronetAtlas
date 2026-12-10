@@ -123,21 +123,24 @@ stå til **Nej**, hvilket er standard. Så kører phpBB sine baggrundsopgaver, n
 
 ## Egen astrometry.net-server
 
-I stedet for nova.astrometry.net kan extensionen bruge jeres egen installation af astrometry.net's
-web-tjeneste, f.eks. på en VPS. Fordelene er, at der ikke er nogen kø, at I ikke er afhængige af nova's
-oppetid, og at billederne aldrig forlader jeres egen server.
+I stedet for nova.astrometry.net kan extensionen bruge jeres egen astrometry.net-server, f.eks. en VPS.
+Fordelene er, at der ikke er nogen kø, at I ikke er afhængige af nova's oppetid, og at billederne aldrig
+forlader jeres egen server.
 
-1. Skriv serverens adresse i feltet **Solver-server**, f.eks. `http://179.198.208.193` eller
-   `https://solver.astronet.dk`.
-2. Indsæt API-nøglen fra en bruger på jeres egen server.
-3. Tryk **Indsend**, og derefter **Kør nu**.
+Har serveren kun `solve-field` (kommandolinjen), skal den have det lille **solver-API** fra mappen
+[`solver/`](solver/README.md). Det svarer på de samme forespørgsler som nova, kører `solve-field` og finder
+objekterne i feltet ud fra OpenNGC-kataloget. Installationen er ét script, og den tager cirka 5 minutter:
 
-Krav til serveren:
-- Den skal køre astrometry.net's web-tjeneste med samme API som nova (`/api/login`, `/api/upload` osv.).
-  Det er ikke nok, at kun kommandolinjeprogrammet `solve-field` er installeret.
-- Forummets webhotel skal kunne nå serveren, så port 80 (eller 443) skal være åben i serverens firewall.
-- Brug gerne HTTPS, f.eks. med et subdomæne og et gratis Let's Encrypt-certifikat. Over `http://` sendes
-  billeder og API-nøgle ukrypteret. ACP viser en advarsel om det.
+```bash
+scp solver/atlas_solver_api.py solver/atlas-solver.service solver/install-solver.sh root@SERVER:/root/
+ssh root@SERVER "cd /root && bash install-solver.sh"
+```
+
+Scriptet udskriver til sidst den **solver-server** og den **API-nøgle**, der skal ind i ACP.
+Se [solver/README.md](solver/README.md) for detaljer, firewall, HTTPS og fejlsøgning.
+
+Kører serveren i stedet astrometry.net's fulde web-tjeneste (samme software som nova), skal du bare skrive
+dens adresse og API-nøgle i ACP.
 
 ## Sådan virker det
 
@@ -178,7 +181,7 @@ Administratorer kan skjule alle billeder.
 |---|---|
 | Astronet Atlas står ikke under *Administrer udvidelser* | Forkert mappe. Filen skal ligge som `ext/astronet/atlas/composer.json` (se trin 2). |
 | Knappen **Aktivér** mangler | Forummet kører ikke på MySQL/MariaDB, eller PHP mangler cURL. |
-| `Login fejlede: ... Connection timeout` med egen server | Tjek, at web-tjenesten kører, og at port 80/443 er åben i serverens firewall. |
+| `Login fejlede: ... Connection timeout` med egen server | Tjek, at `atlas-solver` kører, og at porten (8080) er åben i både `ufw` og Hostingers firewall. |
 | `Login fejlede: ... Connection timeout` | Serveren kan ikke nå nova. Åbn nova.astrometry.net i din egen browser: svarer den ikke, er nova nede (det sker), så vent. Svarer den, blokerer webhotellets firewall måske forbindelsen. |
 | `Login fejlede: ...` med en anden besked end timeout | Typisk en forkert API-nøgle. Kopiér den igen fra nova, og indsæt den på ny. |
 | Ingen billeder bliver fundet | Tjek forum-id, og at billederne er vedhæftet af trådstarteren. |
