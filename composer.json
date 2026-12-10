@@ -3,7 +3,7 @@
 	"type": "phpbb-extension",
 	"description": "Astronet Atlas: platesolver medlemmernes egne Deepsky-billeder via nova.astrometry.net og samler dem på et fælles himmelkort.",
 	"homepage": "https://github.com/rudibr/AstronetAtlas",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"license": "GPL-2.0-only",
 	"authors": [
 		{

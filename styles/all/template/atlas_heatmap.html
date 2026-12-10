@@ -14,7 +14,14 @@
 		data-url="{{ U_ATLAS_DATA }}" data-map-url="{{ U_ATLAS_MAP }}"
 		data-object-url="{{ U_ATLAS_OBJECT }}" data-lat="{{ ATLAS_LAT }}"></canvas>
 	<div class="atlas-heat-tip" id="atlas-heat-tip"></div>
+	<div class="atlas-heat-controls">
+		<button type="button" id="atlas-heat-in" title="{{ lang('ASTRONET_ATLAS_HEAT_ZOOM_IN') }}" aria-label="{{ lang('ASTRONET_ATLAS_HEAT_ZOOM_IN') }}">+</button>
+		<button type="button" id="atlas-heat-out" title="{{ lang('ASTRONET_ATLAS_HEAT_ZOOM_OUT') }}" aria-label="{{ lang('ASTRONET_ATLAS_HEAT_ZOOM_OUT') }}">−</button>
+		<button type="button" id="atlas-heat-reset" title="{{ lang('ASTRONET_ATLAS_HEAT_RESET') }}" aria-label="{{ lang('ASTRONET_ATLAS_HEAT_RESET') }}"><i class="icon fa-undo fa-fw" aria-hidden="true"></i></button>
+		<span id="atlas-heat-zoomlevel"></span>
+	</div>
 </div>
+<p class="atlas-hint atlas-heat-hint">{{ lang('ASTRONET_ATLAS_HEAT_HINT') }}</p>
 
 <div class="atlas-heat-legend">
 	<span>{{ lang('ASTRONET_ATLAS_HEAT_FEW') }}</span>

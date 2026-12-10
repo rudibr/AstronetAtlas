@@ -1,6 +1,7 @@
 /**
  * Astronet Atlas – heatmap over hele himlen
- * Hvert billedes felt males halvgennemsigtigt rødt; jo flere billeder, jo mere rødt.
+ * Hvert billedes felt males halvgennemsigtigt rødt med et blødt skær; jo flere billeder, jo mere rødt.
+ * Kan zoomes (musehjul/knapper) og flyttes (træk). Ved hver zoom tegnes udsnittet i fuld opløsning.
  * @license GNU General Public License, version 2 (GPL-2.0)
  */
 (function () {
@@ -18,17 +19,20 @@
 
 	var RAD = Math.PI / 180;
 	var LAT = parseFloat(cfg.lat) || 56.0;
+	var MAX_ZOOM = 32;
 
-	// Akkumuleringsbuffer: 0,25° pr. pixel
+	// Akkumuleringsbuffer for det synlige udsnit (altid 2:1 som plotområdet)
 	var AW = 1440, AH = 720;
 	var UNIT = 3;                 // hvert billede lægger 3 til (max 85 overlap pr. pixel)
-	// Plotområdet på det synlige lærred
-	var M = { l: 62, r: 62, t: 38, b: 44 };
+	var M = { l: 70, r: 70, t: 38, b: 44 };
 	var PW = canvas.width - M.l - M.r, PH = canvas.height - M.t - M.b;
+	var ctx = canvas.getContext('2d');
 
-	var counts = null;            // Uint8Array med antal billeder pr. akkumuleringspixel
-	var maxCount = 1;
+	var data = null;
 	var objects = [];
+	var view = { ra: 180, dec: 0, z: 1 };
+	var rendered = null;          // { view, heat (lærred), counts }
+	var globalMax = 1;            // højeste antal på hele himlen (farveskalaen ændrer sig ikke ved zoom)
 
 	function t(key) {
 		return i18n[key] || key;
@@ -40,14 +44,39 @@
 		return String(str).replace(/%(\d+\$)?[sd]/g, function () { return args[i++]; });
 	}
 
-	// ------------------------------------------------------------ projektion
+	// ------------------------------------------------------------ udsnit
 
-	/** RA/Dec -> akkumuleringspixel. RA vokser mod venstre (24h til venstre, 0h til højre). */
-	function toAcc(ra, dec) {
-		return [(360 - ra) / 360 * AW, (90 - dec) / 180 * AH];
+	function spans(v) {
+		return { ra: 360 / v.z, dec: 180 / v.z };
 	}
 
-	/** FITS-pixel (1-baseret) -> RA/Dec med TAN-projektion */
+	function clampView(v) {
+		v.z = Math.max(1, Math.min(MAX_ZOOM, v.z));
+		var s = spans(v);
+		v.dec = Math.max(-90 + s.dec / 2, Math.min(90 - s.dec / 2, v.dec));
+		v.ra = ((v.ra % 360) + 360) % 360;
+		return v;
+	}
+
+	function edges(v) {
+		var s = spans(v);
+		return { raLeft: v.ra + s.ra / 2, decTop: v.dec + s.dec / 2, sra: s.ra, sdec: s.dec };
+	}
+
+	/** RA/Dec -> akkumuleringspixel i et udsnit. RA vokser mod venstre. */
+	function toAcc(e, ra, dec) {
+		var dra = (((e.raLeft - ra) % 360) + 360) % 360;
+		return [dra / e.sra * AW, (e.decTop - dec) / e.sdec * AH];
+	}
+
+	/** Position i plotområdet (0..PW / 0..PH) -> himmel i det aktuelle udsnit */
+	function plotToSky(sx, sy) {
+		var e = edges(view);
+		return { ra: (((e.raLeft - sx / PW * e.sra) % 360) + 360) % 360, dec: e.decTop - sy / PH * e.sdec };
+	}
+
+	// ------------------------------------------------------------ WCS
+
 	function pix2world(w, x, y) {
 		var dx = x - w.CRPIX1, dy = y - w.CRPIX2;
 		var xi = (w.CD1_1 * dx + w.CD1_2 * dy) * RAD;
@@ -79,71 +108,78 @@
 		return p && p[0] >= 0.5 && p[0] <= w.NAXIS1 + 0.5 && p[1] >= 0.5 && p[1] <= w.NAXIS2 + 0.5;
 	}
 
-	/** Billedets kant som RA/Dec-punkter (10 pr. side, så store felter bliver korrekt buede) */
-	function outline(img) {
-		var w = img.w;
-		if (!w) {
-			return (img.c || []).slice();
+	/** Billedets kant som RA/Dec-punkter (beregnes én gang pr. billede) */
+	function prepare(img) {
+		var w = img.w, pts = [];
+		if (w) {
+			var X = w.NAXIS1 + 0.5, Y = w.NAXIS2 + 0.5, N = 10, i;
+			for (i = 0; i < N; i++) { pts.push(pix2world(w, 0.5 + (X - 0.5) * i / N, 0.5)); }
+			for (i = 0; i < N; i++) { pts.push(pix2world(w, X, 0.5 + (Y - 0.5) * i / N)); }
+			for (i = 0; i < N; i++) { pts.push(pix2world(w, X - (X - 0.5) * i / N, Y)); }
+			for (i = 0; i < N; i++) { pts.push(pix2world(w, 0.5, Y - (Y - 0.5) * i / N)); }
+			img._north = inside(w, world2pix(w, 0, 90));
+			img._south = inside(w, world2pix(w, 0, -90));
+		} else {
+			pts = (img.c || []).slice();
 		}
-		var X = w.NAXIS1 + 0.5, Y = w.NAXIS2 + 0.5, N = 10, pts = [], i;
-		for (i = 0; i < N; i++) { pts.push(pix2world(w, 0.5 + (X - 0.5) * i / N, 0.5)); }
-		for (i = 0; i < N; i++) { pts.push(pix2world(w, X, 0.5 + (Y - 0.5) * i / N)); }
-		for (i = 0; i < N; i++) { pts.push(pix2world(w, X - (X - 0.5) * i / N, Y)); }
-		for (i = 0; i < N; i++) { pts.push(pix2world(w, 0.5, Y - (Y - 0.5) * i / N)); }
-		return pts;
+		img._pts = pts;
+		var decs = pts.map(function (p) { return p[1]; });
+		img._decMin = decs.length ? Math.min.apply(null, decs) : 0;
+		img._decMax = decs.length ? Math.max.apply(null, decs) : 0;
 	}
 
-	// ------------------------------------------------------------ tegning
+	// ------------------------------------------------------------ tegning af varmen
 
-	function paintFootprint(ctx, img) {
-		var w = img.w;
-		// Felter omkring en himmelpol: mal et bånd fra feltets kant til polen
-		var north = w && inside(w, world2pix(w, 0, 90));
-		var south = w && inside(w, world2pix(w, 0, -90));
-		var pts = outline(img);
-		if (pts.length < 3) {
+	function paintFootprint(actx, e, img) {
+		var pts = img._pts;
+		if (!pts || pts.length < 3) {
 			return;
 		}
-		if (north || south) {
-			var decs = pts.map(function (p) { return p[1]; });
-			var edge = north ? Math.min.apply(null, decs) : Math.max.apply(null, decs);
-			var y = toAcc(0, edge)[1];
-			ctx.fillRect(0, north ? 0 : y, AW, north ? y : AH - y);
+		// Hurtigt fravalg: felter helt uden for udsnittets deklination
+		if (img._decMax < e.decTop - e.sdec - 1 || img._decMin > e.decTop + 1) {
 			return;
 		}
-		// Rul RA ud, så polygonen ikke springer over 0h/24h
+		if (img._north || img._south) {
+			var y = toAcc(e, 0, img._north ? img._decMin : img._decMax)[1];
+			if (img._north) {
+				actx.fillRect(0, -1, AW, y + 1);
+			} else {
+				actx.fillRect(0, y, AW, AH - y + 1);
+			}
+			return;
+		}
+		var full = 360 / e.sra * AW;          // en hel omgang i akkumuleringspixels
 		var xy = [], prev = null;
 		pts.forEach(function (p) {
-			var q = toAcc(p[0], p[1]);
+			var q = toAcc(e, p[0], p[1]);
 			if (prev !== null) {
-				while (q[0] - prev > AW / 2) { q[0] -= AW; }
-				while (prev - q[0] > AW / 2) { q[0] += AW; }
+				while (q[0] - prev > full / 2) { q[0] -= full; }
+				while (prev - q[0] > full / 2) { q[0] += full; }
 			}
 			prev = q[0];
 			xy.push(q);
 		});
-		var minX = Math.min.apply(null, xy.map(function (q) { return q[0]; }));
-		var maxX = Math.max.apply(null, xy.map(function (q) { return q[0]; }));
-		[-AW, 0, AW].forEach(function (shift) {
-			if (maxX + shift < 0 || minX + shift > AW) {
+		var minX = Infinity, maxX = -Infinity;
+		xy.forEach(function (q) { minX = Math.min(minX, q[0]); maxX = Math.max(maxX, q[0]); });
+		[-full, 0, full].forEach(function (shift) {
+			if (maxX + shift < -40 || minX + shift > AW + 40) {
 				return;
 			}
-			ctx.beginPath();
+			actx.beginPath();
 			xy.forEach(function (q, i) {
-				if (i === 0) { ctx.moveTo(q[0] + shift, q[1]); } else { ctx.lineTo(q[0] + shift, q[1]); }
+				if (i === 0) { actx.moveTo(q[0] + shift, q[1]); } else { actx.lineTo(q[0] + shift, q[1]); }
 			});
-			ctx.closePath();
-			ctx.fill();
+			actx.closePath();
+			actx.fill();
 		});
 	}
 
 	function colour(v) {
-		// Mørk rød -> klar rød
 		return [34 + 221 * Math.pow(v, 0.75), 3 + 30 * v * v, 3 + 16 * v * v];
 	}
 
-	function render(data) {
-		// 1. Akkumulér: hvert billede lægger UNIT til i alle pixels, det dækker
+	function accumulate(v) {
+		var e = edges(v);
 		var acc = document.createElement('canvas');
 		acc.width = AW;
 		acc.height = AH;
@@ -152,94 +188,367 @@
 		actx.fillRect(0, 0, AW, AH);
 		actx.globalCompositeOperation = 'lighter';
 		actx.fillStyle = 'rgb(' + UNIT + ',' + UNIT + ',' + UNIT + ')';
-		data.images.forEach(function (img) { paintFootprint(actx, img); });
+		data.images.forEach(function (img) { paintFootprint(actx, e, img); });
+		return acc;
+	}
 
-		var raw = actx.getImageData(0, 0, AW, AH).data;
-		counts = new Uint8Array(AW * AH);
-		maxCount = 1;
-		for (var i = 0; i < counts.length; i++) {
+	function blurred(acc, px) {
+		var c = document.createElement('canvas');
+		c.width = AW;
+		c.height = AH;
+		var cx = c.getContext('2d');
+		cx.filter = 'blur(' + px + 'px)';
+		cx.drawImage(acc, 0, 0);
+		return cx.getImageData(0, 0, AW, AH).data;
+	}
+
+	/** Tegner et udsnit i fuld opløsning: tællinger, kerne og to lag skær */
+	function renderHeat(v) {
+		var acc = accumulate(v);
+		var raw = acc.getContext('2d').getImageData(0, 0, AW, AH).data;
+		var counts = new Uint8Array(AW * AH), maxCount = 0, i;
+		for (i = 0; i < counts.length; i++) {
 			counts[i] = Math.round(raw[i * 4] / UNIT);
 			if (counts[i] > maxCount) { maxCount = counts[i]; }
 		}
-
-		// 2. Blødgør og giv et svagt skær omkring hvert felt, så også små felter kan ses,
-		//    og farvelæg logaritmisk, så enkelte billeder også står frem
-		var soft = document.createElement('canvas');
-		soft.width = AW;
-		soft.height = AH;
-		var sctx = soft.getContext('2d');
-		sctx.filter = 'blur(10px)';
-		sctx.drawImage(acc, 0, 0);
-		var glow = sctx.getImageData(0, 0, AW, AH).data;
-		sctx.filter = 'blur(1.5px)';
-		sctx.clearRect(0, 0, AW, AH);
-		sctx.drawImage(acc, 0, 0);
-		var img = sctx.getImageData(0, 0, AW, AH);
-		var px = img.data, logMax = Math.log(1 + maxCount);
-		for (var j = 0; j < AW * AH; j++) {
-			var c = Math.max(px[j * 4], Math.min(UNIT, glow[j * 4] * 4) * 0.45) / UNIT;
-			var col = colour(c > 0 ? Math.log(1 + c) / logMax : 0);
-			px[j * 4] = col[0];
-			px[j * 4 + 1] = col[1];
-			px[j * 4 + 2] = col[2];
-			px[j * 4 + 3] = 255;
+		if (v.z === 1) {
+			globalMax = Math.max(1, maxCount);
 		}
-		sctx.filter = 'none';
-		sctx.putImageData(img, 0, 0);
 
-		// 3. Tegn på det synlige lærred: varme, gitter, horisontlinje, akser
-		var ctx = canvas.getContext('2d');
-		ctx.fillStyle = '#0b0202';
-		ctx.fillRect(0, 0, canvas.width, canvas.height);
-		ctx.imageSmoothingEnabled = true;
-		ctx.drawImage(soft, M.l, M.t, PW, PH);
+		var core = blurred(acc, 1.2);
+		var near = blurred(acc, 7);     // tæt skær
+		var wide = blurred(acc, 22);    // bredt, svagt skær
+
+		var heat = document.createElement('canvas');
+		heat.width = AW;
+		heat.height = AH;
+		var hctx = heat.getContext('2d');
+		var out = hctx.createImageData(AW, AH);
+		var px = out.data, logMax = Math.log(1 + globalMax);
+		for (i = 0; i < AW * AH; i++) {
+			var c = core[i * 4] / UNIT;
+			var vv = c > 0.02 ? Math.log(1 + c) / logMax : 0;
+			// Skær, der aftager jævnt væk fra feltet (ingen hård kant)
+			var g1 = Math.min(1, near[i * 4] / UNIT);
+			var g2 = Math.min(1, wide[i * 4] / UNIT);
+			var glow = 0.55 * Math.pow(g1, 0.8) + 0.3 * Math.pow(g2, 0.7);
+			vv = Math.min(1, Math.max(vv, glow));
+			var col = colour(vv);
+			px[i * 4] = col[0];
+			px[i * 4 + 1] = col[1];
+			px[i * 4 + 2] = col[2];
+			px[i * 4 + 3] = 255;
+		}
+		hctx.putImageData(out, 0, 0);
+		rendered = { view: { ra: v.ra, dec: v.dec, z: v.z }, heat: heat, counts: counts };
+	}
+
+	// ------------------------------------------------------------ gitter og akser
+
+	var RA_STEPS = [15, 7.5, 3.75, 2.5, 1.25, 0.5, 0.25, 0.125];     // 1h, 30m, 15m, 10m, 5m, 2m, 1m, 30s
+	var DEC_STEPS = [10, 5, 2, 1, 0.5, 0.25, 0.1, 0.05];
+
+	function pickStep(steps, span, target) {
+		for (var i = 0; i < steps.length; i++) {
+			if (span / steps[i] >= target) {
+				return steps[i];
+			}
+		}
+		return steps[steps.length - 1];
+	}
+
+	function raLabel(ra, step) {
+		var secs = Math.round(((ra % 360) + 360) % 360 / 15 * 3600);
+		var h = Math.floor(secs / 3600) % 24, m = Math.floor(secs % 3600 / 60), s = secs % 60;
+		var mm = (m < 10 ? '0' : '') + m;
+		if (step >= 15) { return h + 'h'; }
+		if (step >= 0.25) { return h + 'h' + mm + 'm'; }
+		return h + 'h' + mm + 'm' + (s < 10 ? '0' : '') + s + 's';
+	}
+
+	function decLabel(dec, step) {
+		var digits = step >= 1 ? 0 : step >= 0.1 ? 1 : 2;
+		var txt = Math.abs(dec).toFixed(digits);
+		var sign = Number(txt) === 0 ? '' : (dec > 0 ? '+' : '−');
+		return sign + txt + '°';
+	}
+
+	function drawFrame(v) {
+		var e = edges(v), ra, x, d, y;
+		ctx.save();
+		ctx.beginPath();
+		ctx.rect(M.l, M.t, PW, PH);
+		ctx.clip();
 
 		// Himmel, der aldrig kommer over horisonten fra Danmark
-		var hy = M.t + (90 - (LAT - 90)) / 180 * PH;
-		ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-		ctx.fillRect(M.l, hy, PW, M.t + PH - hy);
+		var hy = M.t + (e.decTop - (LAT - 90)) / e.sdec * PH;
+		if (hy < M.t + PH) {
+			var top = Math.max(M.t, hy);
+			ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+			ctx.fillRect(M.l, top, PW, M.t + PH - top);
+		}
 
+		var raStep = pickStep(RA_STEPS, e.sra, 8);
+		var decStep = pickStep(DEC_STEPS, e.sdec, 6);
+		var raStart = Math.ceil((e.raLeft - e.sra) / raStep) * raStep;
+		var decStart = Math.ceil((e.decTop - e.sdec) / decStep) * decStep;
 		ctx.lineWidth = 1;
 		ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
-		for (var h = 0; h <= 24; h++) {
-			var x = M.l + (24 - h) / 24 * PW;
+		for (ra = raStart; ra <= e.raLeft + 1e-9; ra += raStep) {
+			x = M.l + (e.raLeft - ra) / e.sra * PW;
 			ctx.beginPath(); ctx.moveTo(x, M.t); ctx.lineTo(x, M.t + PH); ctx.stroke();
 		}
-		for (var d = -80; d <= 80; d += 10) {
-			var y = M.t + (90 - d) / 180 * PH;
-			ctx.strokeStyle = d === 0 ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.10)';
+		for (d = decStart; d <= e.decTop + 1e-9; d += decStep) {
+			y = M.t + (e.decTop - d) / e.sdec * PH;
+			ctx.strokeStyle = Math.abs(d) < 1e-9 ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.10)';
 			ctx.beginPath(); ctx.moveTo(M.l, y); ctx.lineTo(M.l + PW, y); ctx.stroke();
 		}
 
-		ctx.setLineDash([8, 6]);
-		ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-		ctx.beginPath(); ctx.moveTo(M.l, hy); ctx.lineTo(M.l + PW, hy); ctx.stroke();
-		ctx.setLineDash([]);
-		ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-		ctx.font = '15px sans-serif';
-		ctx.textAlign = 'left';
-		ctx.fillText(t('HEAT_HORIZON'), M.l + 8, hy + 20);
+		if (hy > M.t && hy < M.t + PH) {
+			ctx.setLineDash([8, 6]);
+			ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+			ctx.beginPath(); ctx.moveTo(M.l, hy); ctx.lineTo(M.l + PW, hy); ctx.stroke();
+			ctx.setLineDash([]);
+			ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+			ctx.font = '15px sans-serif';
+			ctx.textAlign = 'left';
+			ctx.fillText(t('HEAT_HORIZON'), M.l + 8, hy + 20);
+		}
+		ctx.restore();
 
 		ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
 		ctx.strokeRect(M.l + 0.5, M.t + 0.5, PW - 1, PH - 1);
 
+		// Akseetiketter
 		ctx.fillStyle = '#c9c9c9';
 		ctx.font = '15px sans-serif';
 		ctx.textAlign = 'center';
-		for (var hh = 0; hh < 24; hh++) {
-			ctx.fillText((23 - hh + 24) % 24 + 'h', M.l + (hh + 0.5) / 24 * PW, M.t - 12);
-			ctx.fillText((23 - hh + 24) % 24 + 'h', M.l + (hh + 0.5) / 24 * PW, M.t + PH + 26);
+		for (ra = raStart; ra <= e.raLeft + 1e-9; ra += raStep) {
+			x = M.l + (e.raLeft - ra) / e.sra * PW;
+			if (x < M.l + 14 || x > M.l + PW - 14) { continue; }
+			var lab = raLabel(ra, raStep);
+			ctx.fillText(lab, x, M.t - 12);
+			ctx.fillText(lab, x, M.t + PH + 26);
 		}
-		ctx.textAlign = 'right';
-		for (var dd = -80; dd <= 80; dd += 20) {
-			var ly = M.t + (90 - dd) / 180 * PH + 5;
-			ctx.fillText(dd + '°', M.l - 10, ly);
-			ctx.textAlign = 'left';
-			ctx.fillText(dd + '°', M.l + PW + 10, ly);
+		for (d = decStart; d <= e.decTop + 1e-9; d += decStep) {
+			y = M.t + (e.decTop - d) / e.sdec * PH;
+			if (y < M.t + 8 || y > M.t + PH - 4) { continue; }
+			var dl = decLabel(d, decStep);
 			ctx.textAlign = 'right';
+			ctx.fillText(dl, M.l - 10, y + 5);
+			ctx.textAlign = 'left';
+			ctx.fillText(dl, M.l + PW + 10, y + 5);
 		}
 
-		// Farveskala
+		var zl = document.getElementById('atlas-heat-zoomlevel');
+		if (zl) {
+			zl.textContent = v.z > 1.01 ? '×' + (Math.round(v.z * 10) / 10) : '';
+		}
+	}
+
+	function clearCanvas() {
+		ctx.fillStyle = '#0b0202';
+		ctx.fillRect(0, 0, canvas.width, canvas.height);
+	}
+
+	/** Endelig tegning: varmen i fuld opløsning for det aktuelle udsnit */
+	function draw() {
+		renderHeat(view);
+		clearCanvas();
+		ctx.imageSmoothingEnabled = true;
+		ctx.drawImage(rendered.heat, M.l, M.t, PW, PH);
+		drawFrame(view);
+	}
+
+	/** Hurtig forhåndsvisning under træk/zoom: den sidst tegnede varme flyttes/skaleres */
+	function preview() {
+		if (!rendered) {
+			return;
+		}
+		var cur = edges(view), old = edges(rendered.view);
+		var dra = ((((cur.raLeft - old.raLeft) % 360) + 540) % 360) - 180;
+		var x = M.l + dra / cur.sra * PW;
+		var y = M.t + (cur.decTop - old.decTop) / cur.sdec * PH;
+		var w = PW * old.sra / cur.sra, h = PH * old.sdec / cur.sdec;
+		clearCanvas();
+		ctx.save();
+		ctx.beginPath();
+		ctx.rect(M.l, M.t, PW, PH);
+		ctx.clip();
+		ctx.fillStyle = 'rgb(34,3,3)';
+		ctx.fillRect(M.l, M.t, PW, PH);
+		ctx.drawImage(rendered.heat, x, y, w, h);
+		ctx.restore();
+		drawFrame(view);
+	}
+
+	var timer = null;
+	function schedule(delay) {
+		preview();
+		clearTimeout(timer);
+		timer = setTimeout(draw, delay === undefined ? 120 : delay);
+	}
+
+	// ------------------------------------------------------------ zoom og træk
+
+	function canvasPoint(ev) {
+		var r = canvas.getBoundingClientRect();
+		return {
+			x: (ev.clientX - r.left) * canvas.width / r.width - M.l,
+			y: (ev.clientY - r.top) * canvas.height / r.height - M.t
+		};
+	}
+
+	/** Zoom med faktor f omkring et punkt i plotområdet (eller midten) */
+	function zoomAt(f, p) {
+		p = p || { x: PW / 2, y: PH / 2 };
+		var before = plotToSky(p.x, p.y);
+		var nz = Math.max(1, Math.min(MAX_ZOOM, view.z * f));
+		if (nz === view.z) {
+			return;
+		}
+		view.z = nz;
+		var s = spans(view);
+		view.ra = before.ra + p.x / PW * s.ra - s.ra / 2;
+		view.dec = before.dec + p.y / PH * s.dec - s.dec / 2;
+		clampView(view);
+		schedule();
+	}
+
+	function resetView() {
+		view = { ra: 180, dec: 0, z: 1 };
+		schedule(0);
+	}
+
+	canvas.addEventListener('wheel', function (ev) {
+		ev.preventDefault();
+		var p = canvasPoint(ev);
+		if (p.x < 0 || p.y < 0 || p.x > PW || p.y > PH) {
+			return;
+		}
+		zoomAt(ev.deltaY < 0 ? 1.25 : 0.8, p);
+	}, { passive: false });
+
+	var tip = document.getElementById('atlas-heat-tip');
+	var wrap = document.getElementById('atlas-heat-wrap');
+	var drag = null;
+
+	canvas.addEventListener('pointerdown', function (ev) {
+		drag = { x: ev.clientX, y: ev.clientY, ra: view.ra, dec: view.dec, moved: false };
+		canvas.setPointerCapture(ev.pointerId);
+	});
+	canvas.addEventListener('pointermove', function (ev) {
+		if (!drag) {
+			showTip(ev);
+			return;
+		}
+		var r = canvas.getBoundingClientRect();
+		var dx = (ev.clientX - drag.x) * canvas.width / r.width;
+		var dy = (ev.clientY - drag.y) * canvas.height / r.height;
+		if (Math.abs(dx) + Math.abs(dy) > 4) {
+			drag.moved = true;
+			canvas.classList.add('atlas-heat-dragging');
+			tip.style.display = 'none';
+		}
+		if (drag.moved) {
+			var s = spans(view);
+			view.ra = drag.ra + dx / PW * s.ra;
+			view.dec = drag.dec + dy / PH * s.dec;
+			clampView(view);
+			schedule(150);
+		}
+	});
+	canvas.addEventListener('pointerup', function (ev) {
+		var wasDrag = drag && drag.moved;
+		drag = null;
+		canvas.classList.remove('atlas-heat-dragging');
+		if (!wasDrag) {
+			openOnMap(ev);
+		}
+	});
+	canvas.addEventListener('pointercancel', function () {
+		drag = null;
+		canvas.classList.remove('atlas-heat-dragging');
+	});
+
+	function bindButton(id, fn) {
+		var b = document.getElementById(id);
+		if (b) {
+			b.addEventListener('click', fn);
+		}
+	}
+	bindButton('atlas-heat-in', function () { zoomAt(1.6); });
+	bindButton('atlas-heat-out', function () { zoomAt(1 / 1.6); });
+	bindButton('atlas-heat-reset', resetView);
+
+	// ------------------------------------------------------------ værktøjstip og klik
+
+	function hms(ra) {
+		var h = ra / 15, hh = Math.floor(h), mm = Math.round((h - hh) * 60);
+		if (mm === 60) { hh = (hh + 1) % 24; mm = 0; }
+		return hh + 'h ' + (mm < 10 ? '0' : '') + mm + 'm';
+	}
+
+	function nearestObject(ra, dec) {
+		var best = null, bestD = Math.max(0.3, 1.5 / view.z);
+		objects.forEach(function (o) {
+			var dra = ((((ra - o.ra) % 360) + 540) % 360 - 180) * Math.cos(dec * RAD);
+			var dd = Math.sqrt(dra * dra + (dec - o.dec) * (dec - o.dec));
+			if (dd < bestD && o.main > 0) { best = o; bestD = dd; }
+		});
+		return best;
+	}
+
+	function countAt(s) {
+		if (!rendered) {
+			return 0;
+		}
+		var q = toAcc(edges(rendered.view), s.ra, s.dec);
+		var ax = Math.floor(q[0]), ay = Math.floor(q[1]);
+		if (ax < 0 || ay < 0 || ax >= AW || ay >= AH) {
+			return 0;
+		}
+		return rendered.counts[ay * AW + ax];
+	}
+
+	function showTip(ev) {
+		var p = canvasPoint(ev);
+		if (!data || p.x < 0 || p.y < 0 || p.x > PW || p.y > PH) {
+			tip.style.display = 'none';
+			return;
+		}
+		var s = plotToSky(p.x, p.y);
+		var n = countAt(s);
+		var obj = nearestObject(s.ra, s.dec);
+		tip.textContent = 'RA ' + hms(s.ra) + ' · Dec ' + (s.dec >= 0 ? '+' : '−') + Math.abs(s.dec).toFixed(view.z > 4 ? 1 : 0) + '° · ' +
+			fmt(t('HEAT_COUNT'), n) + (obj ? ' · ' + obj.name : '') + (n ? ' — ' + t('HEAT_CLICK') : '');
+		tip.style.display = 'block';
+		var wr = wrap.getBoundingClientRect();
+		var left = ev.clientX - wr.left + 14;
+		if (left + tip.offsetWidth > wr.width - 4) {
+			left = ev.clientX - wr.left - tip.offsetWidth - 14;
+		}
+		tip.style.left = left + 'px';
+		tip.style.top = (ev.clientY - wr.top + 14) + 'px';
+	}
+	canvas.addEventListener('mouseleave', function () { tip.style.display = 'none'; });
+
+	function openOnMap(ev) {
+		var p = canvasPoint(ev);
+		if (p.x < 0 || p.y < 0 || p.x > PW || p.y > PH) {
+			return;
+		}
+		var s = plotToSky(p.x, p.y);
+		var obj = nearestObject(s.ra, s.dec);
+		var fov = obj ? 3 : Math.max(2, Math.min(30, 15 / Math.sqrt(view.z)));
+		var sep = cfg.mapUrl.indexOf('?') >= 0 ? '&' : '?';
+		window.location.href = cfg.mapUrl + sep + 'ra=' + (obj ? obj.ra : s.ra).toFixed(3) +
+			'&dec=' + (obj ? obj.dec : s.dec).toFixed(3) + '&fov=' + fov.toFixed(1);
+	}
+
+	// ------------------------------------------------------------ farveskala og start
+
+	function legend() {
 		var leg = document.getElementById('atlas-heat-legend');
 		if (leg) {
 			var lctx = leg.getContext('2d');
@@ -251,7 +560,7 @@
 		}
 		var maxEl = document.getElementById('atlas-heat-max');
 		if (maxEl) {
-			maxEl.textContent = fmt(t('HEAT_LEGEND'), maxCount);
+			maxEl.textContent = fmt(t('HEAT_LEGEND'), globalMax);
 		}
 		var stats = document.getElementById('atlas-heat-stats');
 		if (stats) {
@@ -261,73 +570,6 @@
 		}
 	}
 
-	// ------------------------------------------------------------ mus
-
-	function skyAt(ev) {
-		var r = canvas.getBoundingClientRect();
-		var x = (ev.clientX - r.left) * canvas.width / r.width - M.l;
-		var y = (ev.clientY - r.top) * canvas.height / r.height - M.t;
-		if (x < 0 || y < 0 || x > PW || y > PH) {
-			return null;
-		}
-		return { ra: 360 - x / PW * 360, dec: 90 - y / PH * 180 };
-	}
-
-	function hms(ra) {
-		var h = ra / 15, hh = Math.floor(h), mm = Math.round((h - hh) * 60);
-		if (mm === 60) { hh = (hh + 1) % 24; mm = 0; }
-		return hh + 'h ' + (mm < 10 ? '0' : '') + mm + 'm';
-	}
-
-	function nearestObject(ra, dec) {
-		var best = null, bestD = 1.5;
-		objects.forEach(function (o) {
-			var dra = (ra - o.ra) * Math.cos(dec * RAD), d = Math.sqrt(dra * dra + (dec - o.dec) * (dec - o.dec));
-			if (d < bestD && o.main > 0) { best = o; bestD = d; }
-		});
-		return best;
-	}
-
-	var tip = document.getElementById('atlas-heat-tip');
-	var wrap = document.getElementById('atlas-heat-wrap');
-
-	canvas.addEventListener('mousemove', function (ev) {
-		var s = skyAt(ev);
-		if (!s || !counts) {
-			tip.style.display = 'none';
-			return;
-		}
-		var ax = Math.min(AW - 1, Math.floor((360 - s.ra) / 360 * AW));
-		var ay = Math.min(AH - 1, Math.floor((90 - s.dec) / 180 * AH));
-		var n = counts[ay * AW + ax];
-		var obj = nearestObject(s.ra, s.dec);
-		var text = 'RA ' + hms(s.ra) + ' · Dec ' + (s.dec >= 0 ? '+' : '−') + Math.abs(Math.round(s.dec)) + '° · ' +
-			fmt(t('HEAT_COUNT'), n) + (obj ? ' · ' + obj.name : '') + (n ? ' — ' + t('HEAT_CLICK') : '');
-		tip.textContent = text;
-		tip.style.display = 'block';
-		var wr = wrap.getBoundingClientRect();
-		var left = ev.clientX - wr.left + 14;
-		if (left + tip.offsetWidth > wr.width - 4) {
-			left = ev.clientX - wr.left - tip.offsetWidth - 14;
-		}
-		tip.style.left = left + 'px';
-		tip.style.top = (ev.clientY - wr.top + 14) + 'px';
-	});
-	canvas.addEventListener('mouseleave', function () { tip.style.display = 'none'; });
-
-	canvas.addEventListener('click', function (ev) {
-		var s = skyAt(ev);
-		if (!s) {
-			return;
-		}
-		var obj = nearestObject(s.ra, s.dec);
-		var sep = cfg.mapUrl.indexOf('?') >= 0 ? '&' : '?';
-		window.location.href = cfg.mapUrl + sep + 'ra=' + (obj ? obj.ra : s.ra).toFixed(3) +
-			'&dec=' + (obj ? obj.dec : s.dec).toFixed(3) + '&fov=' + (obj ? 3 : 15);
-	});
-
-	// ------------------------------------------------------------ start
-
 	fetch(cfg.url, { credentials: 'same-origin' })
 		.then(function (r) {
 			if (!r.ok) {
@@ -335,12 +577,14 @@
 			}
 			return r.json();
 		})
-		.then(function (data) {
-			objects = data.objects || [];
-			render(data);
+		.then(function (d) {
+			data = d;
+			objects = d.objects || [];
+			data.images.forEach(prepare);
+			draw();
+			legend();
 		})
 		.catch(function (err) {
-			var ctx = canvas.getContext('2d');
 			ctx.fillStyle = '#ccc';
 			ctx.font = '20px sans-serif';
 			ctx.fillText(t('LOAD_ERROR'), 40, 60);
