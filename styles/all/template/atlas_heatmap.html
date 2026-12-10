@@ -1,0 +1,33 @@
+{% include 'overall_header.html' %}
+{% INCLUDECSS '@astronet_atlas/atlas.css' %}
+
+<h2 class="atlas-title">{{ lang('ASTRONET_ATLAS_HEATMAP') }}</h2>
+<p class="atlas-intro">{{ lang('ASTRONET_ATLAS_HEATMAP_INTRO') }}</p>
+
+<div class="atlas-toolbar">
+	<a class="button" href="{{ U_ATLAS_MAP }}"><i class="icon fa-globe fa-fw" aria-hidden="true"></i> {{ lang('ASTRONET_ATLAS_BACK') }}</a>
+	<a class="button" href="{{ U_ATLAS_ABOUT }}"><i class="icon fa-info-circle fa-fw" aria-hidden="true"></i> {{ lang('ASTRONET_ATLAS_ABOUT') }}</a>
+</div>
+
+<div class="atlas-heat-wrap" id="atlas-heat-wrap">
+	<canvas id="atlas-heat" class="atlas-heat-canvas" width="1800" height="980"
+		data-url="{{ U_ATLAS_DATA }}" data-map-url="{{ U_ATLAS_MAP }}"
+		data-object-url="{{ U_ATLAS_OBJECT }}" data-lat="{{ ATLAS_LAT }}"></canvas>
+	<div class="atlas-heat-tip" id="atlas-heat-tip"></div>
+</div>
+
+<div class="atlas-heat-legend">
+	<span>{{ lang('ASTRONET_ATLAS_HEAT_FEW') }}</span>
+	<canvas id="atlas-heat-legend" width="220" height="12"></canvas>
+	<span id="atlas-heat-max">{{ lang('ASTRONET_ATLAS_HEAT_MANY') }}</span>
+	<span class="atlas-muted" id="atlas-heat-stats"></span>
+</div>
+
+<p class="atlas-credit">{{ lang('ASTRONET_ATLAS_HEATMAP_CREDIT') }}</p>
+
+<script type="application/json" id="atlas-i18n">{{ ATLAS_I18N }}</script>
+{% INCLUDEJS '@astronet_atlas/js/heatmap.js' %}
+
+{% include '@astronet_atlas/atlas_footer.html' %}
+
+{% include 'overall_footer.html' %}

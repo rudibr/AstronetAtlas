@@ -6,6 +6,7 @@
 
 namespace astronet\atlas\controller;
 
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
@@ -31,13 +32,17 @@ class main
 	/** @var string */
 	protected $table_prefix;
 	/** @var string */
+	protected $root_path;
+	/** @var string */
+	protected $links_table;
+	/** @var string */
 	protected $images_table;
 	/** @var string */
 	protected $objects_table;
 
 	public function __construct(\phpbb\config\config $config, \phpbb\controller\helper $helper,
 		\phpbb\template\template $template, \phpbb\language\language $language, \phpbb\user $user,
-		\phpbb\auth\auth $auth, \phpbb\request\request $request, \phpbb\db\driver\driver_interface $db, $table_prefix)
+		\phpbb\auth\auth $auth, \phpbb\request\request $request, \phpbb\db\driver\driver_interface $db, $table_prefix, $root_path)
 	{
 		$this->config = $config;
 		$this->helper = $helper;
@@ -50,6 +55,8 @@ class main
 		$this->table_prefix = $table_prefix;
 		$this->images_table = $table_prefix . 'astronet_atlas_images';
 		$this->objects_table = $table_prefix . 'astronet_atlas_objects';
+		$this->links_table = $table_prefix . 'astronet_atlas_links';
+		$this->root_path = $root_path;
 	}
 
 	// ------------------------------------------------------------ sider
@@ -65,6 +72,62 @@ class main
 	}
 
 	/**
+	 * Om & credits
+	 */
+	public function about()
+	{
+		$this->check_access();
+		$this->assign_common();
+		$this->template->assign_block_vars('navlinks', [
+			'FORUM_NAME'   => $this->language->lang('ASTRONET_ATLAS_ABOUT'),
+			'U_VIEW_FORUM' => $this->helper->route('astronet_atlas_about'),
+		]);
+		return $this->helper->render('@astronet_atlas/atlas_about.html', $this->language->lang('ASTRONET_ATLAS_ABOUT'));
+	}
+
+	/**
+	 * Heatmap: hele himlen som fladt kort, hvor meget fotograferede områder er mest røde.
+	 */
+	public function heatmap()
+	{
+		$this->check_access();
+		$this->assign_common();
+		$this->template->assign_block_vars('navlinks', [
+			'FORUM_NAME'   => $this->language->lang('ASTRONET_ATLAS_HEATMAP'),
+			'U_VIEW_FORUM' => $this->helper->route('astronet_atlas_heatmap'),
+		]);
+		return $this->helper->render('@astronet_atlas/atlas_heatmap.html', $this->language->lang('ASTRONET_ATLAS_HEATMAP'));
+	}
+
+	/**
+	 * Miniature eller kopi af et linket ([img]) billede.
+	 */
+	public function file($link_id, $size)
+	{
+		$this->check_access();
+		$sql = 'SELECT l.link_id, l.stored_ext, i.hidden, i.poster_id
+			FROM ' . $this->links_table . ' l
+			JOIN ' . $this->images_table . ' i ON i.link_id = l.link_id
+			JOIN ' . $this->table_prefix . 'topics t ON t.topic_id = i.topic_id
+			WHERE l.link_id = ' . (int) $link_id . " AND l.status = 'done' AND " . $this->visible_topic_sql();
+		$result = $this->db->sql_query($sql);
+		$row = $this->db->sql_fetchrow($result);
+		$this->db->sql_freeresult($result);
+
+		$ext = $row ? preg_replace('/[^a-z]/', '', $row['stored_ext']) : '';
+		$path = $this->root_path . 'store/astronet_atlas/' . (int) $link_id . '_' . ($size === 'thumb' ? 'thumb' : 'full') . '.' . $ext;
+		if (!$row || !is_file($path))
+		{
+			throw new \phpbb\exception\http_exception(404, 'ASTRONET_ATLAS_NO_IMAGE');
+		}
+		$response = new BinaryFileResponse($path);
+		$response->headers->set('Content-Type', $ext === 'png' ? 'image/png' : 'image/jpeg');
+		$response->setPrivate();
+		$response->setMaxAge(86400);
+		return $response;
+	}
+
+	/**
 	 * Objektsiden, fx /atlas/objekt/m42
 	 */
 	public function object($slug)
@@ -75,17 +138,17 @@ class main
 
 		$sql = 'SELECT o.name, o.other_names, o.ra_deg AS obj_ra, o.dec_deg AS obj_dec, o.is_main,
 				i.attach_id, i.post_id, i.poster_id, i.radius_deg, i.pixscale, i.image_w, i.image_h, i.hidden,
-				a.thumbnail, a.filetime, t.topic_title, u.username, u.user_colour
+				' . $this->source_columns() . ', t.topic_title, u.username, u.user_colour
 			FROM ' . $this->objects_table . ' o
 			JOIN ' . $this->images_table . ' i ON i.attach_id = o.attach_id
-			JOIN ' . $p . 'attachments a ON a.attach_id = i.attach_id
 			JOIN ' . $p . 'topics t ON t.topic_id = i.topic_id
 			JOIN ' . $p . 'users u ON u.user_id = i.poster_id
+			' . $this->source_joins() . '
 			WHERE o.slug = \'' . $this->db->sql_escape($slug) . '\'
 				AND i.status = \'solved\'
 				AND (i.hidden = 0' . ($user_id != ANONYMOUS ? ' OR i.poster_id = ' . $user_id : '') . ')
-				AND ' . $this->visible_topic_sql() . '
-			ORDER BY o.is_main DESC, a.filetime DESC';
+				AND ' . $this->visible_topic_sql() . ' AND ' . $this->source_exists_sql() . '
+			ORDER BY o.is_main DESC, filetime DESC';
 		$result = $this->db->sql_query($sql);
 		$rows = $this->db->sql_fetchrowset($result);
 		$this->db->sql_freeresult($result);
@@ -128,8 +191,8 @@ class main
 			$own = ($user_id != ANONYMOUS && (int) $row['poster_id'] === $user_id) || $this->auth->acl_get('a_');
 
 			$this->template->assign_block_vars('images', [
-				'IMG'         => $this->file_url($id, (bool) $row['thumbnail']),
-				'U_FULL'      => $this->file_url($id, false),
+				'IMG'         => $this->image_url($row, true),
+				'U_FULL'      => $this->image_url($row, false),
 				'U_TOPIC'     => $this->topic_url((int) $row['post_id']),
 				'TOPIC_TITLE' => censor_text($row['topic_title']),
 				'USER'        => get_username_string('full', $row['poster_id'], $row['username'], $row['user_colour']),
@@ -182,14 +245,15 @@ class main
 		$p = $this->table_prefix;
 
 		$sql = 'SELECT i.attach_id, i.post_id, i.poster_id, i.ra_deg, i.dec_deg, i.radius_deg, i.pixscale,
-				i.image_w, i.image_h, i.corners, i.wcs, a.thumbnail, a.extension, a.filetime,
+				i.image_w, i.image_h, i.corners, i.wcs, ' . $this->source_columns() . ',
 				t.topic_title, u.username
 			FROM ' . $this->images_table . ' i
-			JOIN ' . $p . 'attachments a ON a.attach_id = i.attach_id
 			JOIN ' . $p . 'topics t ON t.topic_id = i.topic_id
 			JOIN ' . $p . 'users u ON u.user_id = i.poster_id
+			' . $this->source_joins() . '
 			WHERE i.status = \'solved\' AND i.hidden = 0 AND ' . $this->visible_topic_sql() . '
-			ORDER BY a.filetime DESC';
+				AND ' . $this->source_exists_sql() . '
+			ORDER BY filetime DESC';
 		$result = $this->db->sql_query($sql);
 		$images = [];
 		while ($row = $this->db->sql_fetchrow($result))
@@ -201,16 +265,16 @@ class main
 				'dec'   => round((float) $row['dec_deg'], 5),
 				'r'     => round((float) $row['radius_deg'], 4),
 				'c'     => json_decode($row['corners'], true),
-				'w'     => json_decode($row['wcs'], true),
+				'w'     => $this->scaled_wcs(json_decode($row['wcs'], true), $row),
 				'fov'   => $this->fov_text($row),
 				'user'  => htmlspecialchars_decode($row['username'], ENT_COMPAT),
 				'uid'   => (int) $row['poster_id'],
 				'title' => htmlspecialchars_decode(censor_text($row['topic_title']), ENT_COMPAT),
 				'date'  => $this->user->format_date($row['filetime'], 'j. M Y'),
 				'topic' => $this->topic_url((int) $row['post_id']),
-				'thumb' => $this->file_url($id, (bool) $row['thumbnail']),
-				'full'  => $this->file_url($id, false),
-				'fmt'   => strtolower($row['extension']) === 'png' ? 'png' : 'jpeg',
+				'thumb' => $this->image_url($row, true),
+				'full'  => $this->image_url($row, false),
+				'fmt'   => strtolower((string) ($row['link_id'] ? $row['stored_ext'] : $row['extension'])) === 'png' ? 'png' : 'jpeg',
 				'main'  => null,
 				'mainSlug' => null,
 			];
@@ -303,6 +367,9 @@ class main
 		$this->template->assign_vars([
 			'U_ATLAS_MAP'    => $this->helper->route('astronet_atlas_map'),
 			'U_ATLAS_DATA'   => $this->helper->route('astronet_atlas_data'),
+			'U_ATLAS_HEATMAP' => $this->helper->route('astronet_atlas_heatmap'),
+			'U_ATLAS_ABOUT'  => $this->helper->route('astronet_atlas_about'),
+			'ATLAS_VERSION'  => self::version(),
 			'U_ATLAS_OBJECT' => $this->helper->route('astronet_atlas_object', ['slug' => 'slugx']),
 			'ATLAS_LAT'      => (float) $this->config['astronet_atlas_lat'],
 			'ATLAS_LON'      => (float) $this->config['astronet_atlas_lon'],
@@ -317,13 +384,80 @@ class main
 	protected function js_strings()
 	{
 		$keys = ['BY', 'THREAD', 'SHOW_ON_SKY', 'LAYER_IMAGES', 'LAYER_OBJECTS', 'LAYER_FOOTPRINTS',
-			'STATS_JS', 'NONE_TONIGHT', 'IMAGES_SHORT', 'ALTITUDE', 'LOAD_ERROR', 'TONIGHT_ALT'];
+			'STATS_JS', 'NONE_TONIGHT', 'IMAGES_SHORT', 'ALTITUDE', 'LOAD_ERROR', 'TONIGHT_ALT',
+			'CLOSE', 'MORE_HERE', 'OBJECT', 'HEAT_COUNT', 'HEAT_HORIZON', 'HEAT_CLICK', 'HEAT_LEGEND'];
 		$out = [];
 		foreach ($keys as $key)
 		{
 			$out[$key] = $this->language->lang('ASTRONET_ATLAS_JS_' . $key);
 		}
 		return $out;
+	}
+
+	/**
+	 * Versionsnummeret fra composer.json, så det kun skal rettes ét sted.
+	 */
+	public static function version()
+	{
+		static $version = null;
+		if ($version === null)
+		{
+			$meta = @json_decode((string) @file_get_contents(__DIR__ . '/../composer.json'), true);
+			$version = (is_array($meta) && !empty($meta['version'])) ? $meta['version'] : '';
+		}
+		return $version;
+	}
+
+	/**
+	 * Kolonner og joins, der virker for både vedhæftede og linkede billeder.
+	 */
+	protected function source_columns()
+	{
+		return 'i.link_id, a.thumbnail, a.extension, l.copy_scale, l.stored_ext,
+			COALESCE(a.filetime, po.post_time) AS filetime';
+	}
+
+	protected function source_joins()
+	{
+		$p = $this->table_prefix;
+		return 'JOIN ' . $p . 'posts po ON po.post_id = i.post_id
+			LEFT JOIN ' . $p . 'attachments a ON a.attach_id = i.attach_id AND i.link_id = 0
+			LEFT JOIN ' . $this->links_table . ' l ON l.link_id = i.link_id AND i.link_id > 0';
+	}
+
+	protected function source_exists_sql()
+	{
+		return 'po.post_visibility = 1 AND (a.attach_id IS NOT NULL OR l.link_id IS NOT NULL)';
+	}
+
+	protected function image_url(array $row, $thumb)
+	{
+		if (!empty($row['link_id']))
+		{
+			return $this->helper->route('astronet_atlas_file', ['link_id' => (int) $row['link_id'], 'size' => $thumb ? 'thumb' : 'full']);
+		}
+		return $this->file_url((int) $row['attach_id'], $thumb && !empty($row['thumbnail']));
+	}
+
+	/**
+	 * Linkede billeder vises fra en nedskaleret kopi: WCS'en skaleres med.
+	 */
+	protected function scaled_wcs($wcs, array $row)
+	{
+		$s = empty($row['link_id']) ? 1.0 : (float) $row['copy_scale'];
+		if (!is_array($wcs) || $s <= 0 || abs($s - 1.0) < 1e-9)
+		{
+			return $wcs;
+		}
+		$wcs['CRPIX1'] = ($wcs['CRPIX1'] - 0.5) * $s + 0.5;
+		$wcs['CRPIX2'] = ($wcs['CRPIX2'] - 0.5) * $s + 0.5;
+		foreach (['CD1_1', 'CD1_2', 'CD2_1', 'CD2_2'] as $k)
+		{
+			$wcs[$k] = $wcs[$k] / $s;
+		}
+		$wcs['NAXIS1'] = (int) round($wcs['NAXIS1'] * $s);
+		$wcs['NAXIS2'] = (int) round($wcs['NAXIS2'] * $s);
+		return $wcs;
 	}
 
 	protected function file_url($attach_id, $thumb)

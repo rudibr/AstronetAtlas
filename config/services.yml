@@ -2,12 +2,16 @@ services:
     astronet.atlas.nova_client:
         class: astronet\atlas\service\nova_client
 
+    astronet.atlas.link_fetcher:
+        class: astronet\atlas\service\link_fetcher
+
     astronet.atlas.solver:
         class: astronet\atlas\service\solver
         arguments:
             - '@config'
             - '@dbal.conn'
             - '@astronet.atlas.nova_client'
+            - '@astronet.atlas.link_fetcher'
             - '%core.root_path%'
             - '%core.table_prefix%'
 
@@ -33,6 +37,7 @@ services:
             - '@request'
             - '@dbal.conn'
             - '%core.table_prefix%'
+            - '%core.root_path%'
 
     astronet.atlas.listener:
         class: astronet\atlas\event\listener

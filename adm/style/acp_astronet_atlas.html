@@ -25,6 +25,14 @@
 		</dl>
 
 		<dl>
+			<dt><label for="astronet_atlas_links_enabled">{{ lang('ACP_ASTRONET_ATLAS_LINKS_ENABLED') ~ lang('COLON') }}</label><br><span>{{ lang('ACP_ASTRONET_ATLAS_LINKS_ENABLED_EXPLAIN') }}</span></dt>
+			<dd>
+				<label><input type="radio" class="radio" id="astronet_atlas_links_enabled" name="astronet_atlas_links_enabled" value="1"{% if LINKS_ENABLED %} checked="checked"{% endif %}> {{ lang('YES') }}</label>
+				<label><input type="radio" class="radio" name="astronet_atlas_links_enabled" value="0"{% if not LINKS_ENABLED %} checked="checked"{% endif %}> {{ lang('NO') }}</label>
+			</dd>
+		</dl>
+
+		<dl>
 			<dt><label for="astronet_atlas_api_url">{{ lang('ACP_ASTRONET_ATLAS_API_URL') ~ lang('COLON') }}</label><br><span>{{ lang('ACP_ASTRONET_ATLAS_API_URL_EXPLAIN') }}</span></dt>
 			<dd><input type="url" class="inputbox" id="astronet_atlas_api_url" name="astronet_atlas_api_url" size="40" value="{{ API_URL }}" placeholder="https://nova.astrometry.net"></dd>
 		</dl>

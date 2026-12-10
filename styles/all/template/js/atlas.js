@@ -24,6 +24,10 @@
 	var COLOR_OBJ = '#9fc5e8';
 	var aladin = null;
 	var byId = {};
+	var images = [];
+	var start = null;          // startvisning, som "Nulstil" går tilbage til
+	var overlayNames = [];     // billeder lagt på himlen, som "Nulstil" fjerner
+	var popup = null;
 
 	// -------------------------------------------------------------- hjælpere
 
@@ -141,6 +145,119 @@
 		return html + '</div>';
 	}
 
+	/**
+	 * Himmelkoordinat -> pixel (1-baseret, rækker fra toppen som solve-field) med TAN-projektion.
+	 * Returnerer null, hvis punktet er på den anden side af himlen.
+	 */
+	function world2pix(w, ra, dec) {
+		var ra0 = w.CRVAL1 * RAD, dec0 = w.CRVAL2 * RAD;
+		var a = ra * RAD, d = dec * RAD, dra = a - ra0;
+		var cosc = Math.sin(dec0) * Math.sin(d) + Math.cos(dec0) * Math.cos(d) * Math.cos(dra);
+		if (cosc <= 0) {
+			return null;
+		}
+		var xi = Math.cos(d) * Math.sin(dra) / cosc / RAD;
+		var eta = (Math.cos(dec0) * Math.sin(d) - Math.sin(dec0) * Math.cos(d) * Math.cos(dra)) / cosc / RAD;
+		var det = w.CD1_1 * w.CD2_2 - w.CD1_2 * w.CD2_1;
+		return [
+			w.CRPIX1 + (w.CD2_2 * xi - w.CD1_2 * eta) / det,
+			w.CRPIX2 + (-w.CD2_1 * xi + w.CD1_1 * eta) / det
+		];
+	}
+
+	/** Alle billeder, hvis felt indeholder punktet. Mindste felt (mest detaljerede) først. */
+	function imagesAt(ra, dec) {
+		return images.filter(function (img) {
+			if (!img.w || separation(ra, dec, img.ra, img.dec) > img.r * 1.05) {
+				return false;
+			}
+			var p = world2pix(img.w, ra, dec);
+			return p && p[0] >= 0.5 && p[0] <= img.w.NAXIS1 + 0.5 && p[1] >= 0.5 && p[1] <= img.w.NAXIS2 + 0.5;
+		}).sort(function (a, b) { return a.r - b.r; });
+	}
+
+	function separation(ra1, dec1, ra2, dec2) {
+		var s = Math.pow(Math.sin((dec2 - dec1) * RAD / 2), 2) +
+			Math.cos(dec1 * RAD) * Math.cos(dec2 * RAD) * Math.pow(Math.sin((ra2 - ra1) * RAD / 2), 2);
+		return 2 * Math.asin(Math.min(1, Math.sqrt(s))) / RAD;
+	}
+
+	// -------------------------------------------------------------- popup ved klik på en ramme
+
+	function closePopup() {
+		if (popup) {
+			popup.remove();
+			popup = null;
+		}
+	}
+
+	function renderPopup(hits, index) {
+		var img = hits[index];
+		var html = '<button type="button" class="atlas-skypop-close" aria-label="' + esc(t('CLOSE')) + '">×</button>';
+		html += '<div class="atlas-skypop-title">' + esc(img.main || img.title) + '</div>';
+		html += popupHtml(img);
+		if (hits.length > 1) {
+			html += '<div class="atlas-skypop-more">' + esc(fmt(t('MORE_HERE'), hits.length - 1)) + '</div><ul class="atlas-skypop-list">';
+			hits.forEach(function (h, i) {
+				if (i === index || i > 7) {
+					return;
+				}
+				html += '<li><a href="#" data-hit="' + i + '"><img src="' + esc(h.thumb) + '" alt="" loading="lazy">' +
+					'<span><strong>' + esc(h.main || h.title) + '</strong><br>' + esc(h.user) + ' · ' + esc(h.fov) + '</span></a></li>';
+			});
+			html += '</ul>';
+		}
+		popup.innerHTML = html;
+		popup.querySelector('.atlas-skypop-close').addEventListener('click', closePopup);
+		// Popuppen stopper klik i at boble op, så "Læg billedet på himlen" bindes direkte her
+		var sky = popup.querySelector('.atlas-show-on-sky');
+		if (sky) {
+			sky.addEventListener('click', function (e) {
+				e.preventDefault();
+				showOnSky(img);
+			});
+		}
+		Array.prototype.forEach.call(popup.querySelectorAll('[data-hit]'), function (a) {
+			a.addEventListener('click', function (e) {
+				e.preventDefault();
+				renderPopup(hits, parseInt(a.getAttribute('data-hit'), 10));
+			});
+		});
+	}
+
+	function openPopup(hits, x, y) {
+		closePopup();
+		popup = document.createElement('div');
+		popup.className = 'atlas-skypop';
+		// Klik inde i popuppen må ikke nå kortet
+		['mousedown', 'mouseup', 'click', 'wheel', 'touchstart'].forEach(function (ev) {
+			popup.addEventListener(ev, function (e) { e.stopPropagation(); });
+		});
+		root.appendChild(popup);
+		renderPopup(hits, 0);
+		var maxX = root.clientWidth - popup.offsetWidth - 8;
+		var maxY = root.clientHeight - popup.offsetHeight - 8;
+		popup.style.left = Math.max(8, Math.min(x + 14, maxX)) + 'px';
+		popup.style.top = Math.max(8, Math.min(y + 14, maxY)) + 'px';
+	}
+
+	// -------------------------------------------------------------- nulstil
+
+	function resetSky() {
+		if (!aladin || !start) {
+			return;
+		}
+		closePopup();
+		overlayNames.forEach(function (name) {
+			try {
+				aladin.removeImageLayer(name);
+			} catch (e) { /* allerede fjernet */ }
+		});
+		overlayNames = [];
+		aladin.setFoV(start.fov);
+		aladin.gotoRaDec(start.ra, start.dec);
+	}
+
 	/** Lægger selve billedet ind på himlen ud fra dets WCS */
 	function showOnSky(img) {
 		if (!img || !aladin) {
@@ -157,6 +274,10 @@
 			w.CD2_2 = -w.CD2_2;
 			var layer = A.image(img.full, { name: name, imgFormat: img.fmt, wcs: w });
 			aladin.setOverlayImageLayer(layer, name);
+			if (overlayNames.indexOf(name) < 0) {
+				overlayNames.push(name);
+			}
+			closePopup();
 			aladin.gotoRaDec(img.ra, img.dec);
 			aladin.setFoV(Math.max(0.2, img.r * 2.4));
 		} catch (e) {
@@ -171,11 +292,22 @@
 		var focus = !!cfg.focusRa;
 		var focusIds = {};
 		(cfg.focusIds || '').split(',').forEach(function (id) { if (id) { focusIds[id] = true; } });
+		images = data.images;
+
+		// Startvisning: objektet (objektside), en position fra adressen (fx fra heatmap) eller zenit over Danmark nu
+		var q = new URLSearchParams(window.location.search);
+		if (focus) {
+			start = { ra: parseFloat(cfg.focusRa), dec: parseFloat(cfg.focusDec), fov: parseFloat(cfg.focusFov) };
+		} else if (q.has('ra') && q.has('dec')) {
+			start = { ra: parseFloat(q.get('ra')), dec: parseFloat(q.get('dec')), fov: parseFloat(q.get('fov')) || 10 };
+		} else {
+			start = { ra: lst(new Date()), dec: LAT, fov: 140 };
+		}
 
 		aladin = A.aladin(root, {
 			survey: 'P/DSS2/color',
-			projection: focus ? 'TAN' : 'AIT',
-			fov: focus ? parseFloat(cfg.focusFov) : 140,
+			projection: start.fov > 60 ? 'AIT' : 'TAN',
+			fov: start.fov,
 			cooFrame: 'ICRS',
 			showReticle: false,
 			showSimbadPointerControl: false,
@@ -185,12 +317,21 @@
 			showFrame: false
 		});
 
-		if (focus) {
-			aladin.gotoRaDec(parseFloat(cfg.focusRa), parseFloat(cfg.focusDec));
-		} else {
-			// Start med himlen lige over Danmark lige nu
-			aladin.gotoRaDec(lst(new Date()), LAT);
-		}
+		aladin.setFoV(start.fov);
+		aladin.gotoRaDec(start.ra, start.dec);
+
+		// Klik på himlen: vis billederne, hvis ramme klikket ligger inden for
+		aladin.on('click', function (e) {
+			if (!e || e.isDragging) {
+				return;
+			}
+			var hits = imagesAt(e.ra, e.dec);
+			if (hits.length) {
+				openPopup(hits, e.x, e.y);
+			} else {
+				closePopup();
+			}
+		});
 
 		// Billedrammer
 		var frames = A.graphicOverlay({ color: COLOR_IMG, lineWidth: 1.5, name: t('LAYER_FOOTPRINTS') });
@@ -206,11 +347,11 @@
 			}
 		});
 
-		// Klikbare billedcentre med popup
-		var cat = A.catalog({ name: t('LAYER_IMAGES'), sourceSize: 14, color: COLOR_IMG, shape: 'circle', onClick: 'showPopup' });
+		// Billedcentre (klik håndteres af popuppen ovenfor)
+		var cat = A.catalog({ name: t('LAYER_IMAGES'), sourceSize: 12, color: COLOR_IMG, shape: 'circle' });
 		aladin.addCatalog(cat);
 		cat.addSources(data.images.map(function (img) {
-			return A.marker(img.ra, img.dec, { popupTitle: esc(img.main || img.title), popupDesc: popupHtml(img) });
+			return A.source(img.ra, img.dec, { id: img.id });
 		}));
 
 		// Objektnavne: klik åbner objektsiden
@@ -247,6 +388,11 @@
 			showOnSky(byId[link.getAttribute('data-id')]);
 		}
 	});
+
+	var resetBtn = document.getElementById('atlas-reset');
+	if (resetBtn) {
+		resetBtn.addEventListener('click', resetSky);
+	}
 
 	// -------------------------------------------------------------- start
 

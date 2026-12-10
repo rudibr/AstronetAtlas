@@ -5,6 +5,12 @@
 <h2 class="atlas-title">{{ OBJECT_NAME }}</h2>
 {% if OBJECT_OTHER %}<p class="atlas-aka">{{ lang('ASTRONET_ATLAS_AKA') }} {{ OBJECT_OTHER }}</p>{% endif %}
 
+<div class="atlas-toolbar">
+	<button type="button" id="atlas-reset" class="button" title="{{ lang('ASTRONET_ATLAS_RESET_EXPLAIN') }}"><i class="icon fa-undo fa-fw" aria-hidden="true"></i> {{ lang('ASTRONET_ATLAS_RESET') }}</button>
+	<a class="button" href="{{ U_ATLAS_HEATMAP }}"><i class="icon fa-th fa-fw" aria-hidden="true"></i> {{ lang('ASTRONET_ATLAS_HEATMAP') }}</a>
+	<a class="button" href="{{ U_ATLAS_ABOUT }}"><i class="icon fa-info-circle fa-fw" aria-hidden="true"></i> {{ lang('ASTRONET_ATLAS_ABOUT') }}</a>
+</div>
+
 <div class="atlas-object-top">
 	<div id="atlas-sky" class="atlas-sky atlas-sky-small"
 		data-url="{{ U_ATLAS_DATA }}"
@@ -64,5 +70,7 @@
 <script type="application/json" id="atlas-i18n">{{ ATLAS_I18N }}</script>
 <script src="https://aladin.cds.unistra.fr/AladinLite/api/v3/latest/aladin.js" charset="utf-8"></script>
 {% INCLUDEJS '@astronet_atlas/js/atlas.js' %}
+
+{% include '@astronet_atlas/atlas_footer.html' %}
 
 {% include 'overall_footer.html' %}

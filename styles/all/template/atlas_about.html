@@ -1,0 +1,38 @@
+{% include 'overall_header.html' %}
+{% INCLUDECSS '@astronet_atlas/atlas.css' %}
+
+<h2 class="atlas-title">{{ lang('ASTRONET_ATLAS_ABOUT_TITLE') }}</h2>
+
+<div class="atlas-toolbar">
+	<a class="button" href="{{ U_ATLAS_MAP }}"><i class="icon fa-globe fa-fw" aria-hidden="true"></i> {{ lang('ASTRONET_ATLAS_BACK') }}</a>
+	<a class="button" href="{{ U_ATLAS_HEATMAP }}"><i class="icon fa-th fa-fw" aria-hidden="true"></i> {{ lang('ASTRONET_ATLAS_HEATMAP') }}</a>
+</div>
+
+<div class="panel atlas-about">
+	<div class="inner">
+		<h3>{{ lang('ASTRONET_ATLAS_ABOUT_WHAT') }}</h3>
+		<p>{{ lang('ASTRONET_ATLAS_ABOUT_WHAT_TEXT') }}</p>
+
+		<h3>{{ lang('ASTRONET_ATLAS_ABOUT_HOW') }}</h3>
+		<p>{{ lang('ASTRONET_ATLAS_ABOUT_HOW_TEXT') }}</p>
+
+		<h3>{{ lang('ASTRONET_ATLAS_ABOUT_CREDITS') }}</h3>
+		<ul>
+			<li>{{ lang('ASTRONET_ATLAS_CREDIT_ASTROMETRY') }}</li>
+			<li>{{ lang('ASTRONET_ATLAS_CREDIT_OPENNGC') }}</li>
+			<li>{{ lang('ASTRONET_ATLAS_CREDIT_ALADIN') }}</li>
+			<li>{{ lang('ASTRONET_ATLAS_CREDIT_DSS') }}</li>
+			<li>{{ lang('ASTRONET_ATLAS_CREDIT_PHPBB') }}</li>
+			<li>{{ lang('ASTRONET_ATLAS_CREDIT_MEMBERS') }}</li>
+		</ul>
+
+		<h3>{{ lang('ASTRONET_ATLAS_ABOUT_VERSION') }}</h3>
+		<p>Astronet Atlas {{ ATLAS_VERSION }}<br>{{ lang('ASTRONET_ATLAS_COPYRIGHT') }}<br>{{ lang('ASTRONET_ATLAS_ABOUT_LICENSE') }}</p>
+		<p><i class="icon fa-github fa-fw" aria-hidden="true"></i> {{ lang('ASTRONET_ATLAS_ABOUT_SOURCE') }}
+			<a href="https://github.com/rudibr/AstronetAtlas" rel="noopener">github.com/rudibr/AstronetAtlas</a></p>
+	</div>
+</div>
+
+{% include '@astronet_atlas/atlas_footer.html' %}
+
+{% include 'overall_footer.html' %}

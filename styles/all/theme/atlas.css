@@ -39,6 +39,43 @@
 
 .atlas-credit { margin-top: 10px; font-size: 0.9em; color: #8f8f8f; }
 
+/* Værktøjslinje over kortet */
+.atlas-toolbar { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 8px; }
+.atlas-toolbar .button { display: inline-flex; align-items: center; gap: 4px; }
+
+/* Popup ved klik på en billedramme */
+.atlas-skypop {
+	position: absolute;
+	z-index: 1000;
+	width: 260px;
+	max-height: calc(100% - 16px);
+	overflow-y: auto;
+	padding: 10px 10px 8px;
+	background: #fff;
+	color: #333;
+	border-radius: 6px;
+	box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+	font-size: 12px;
+	line-height: 1.45;
+}
+.atlas-skypop-close {
+	position: absolute;
+	top: 2px;
+	right: 6px;
+	border: 0;
+	background: none;
+	font-size: 20px;
+	line-height: 1;
+	color: #666;
+	cursor: pointer;
+}
+.atlas-skypop-title { font-weight: bold; font-size: 13px; margin: 0 22px 6px 0; }
+.atlas-skypop .atlas-popup { width: auto; }
+.atlas-skypop-more { margin-top: 8px; padding-top: 6px; border-top: 1px solid #ddd; color: #666; }
+.atlas-skypop-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.atlas-skypop-list a { display: flex; gap: 6px; align-items: center; padding: 3px 0; text-decoration: none; }
+.atlas-skypop-list img { width: 44px; height: 44px; object-fit: cover; border-radius: 3px; flex: none; }
+
 /* Popup på kortet */
 .atlas-popup { width: 240px; }
 .atlas-popup img { display: block; width: 100%; height: auto; border-radius: 4px; margin-bottom: 6px; }
@@ -120,3 +157,26 @@
 	.atlas-wrap, .atlas-object-top { grid-template-columns: 1fr; }
 	.atlas-sky { height: 60vh; min-height: 360px; }
 }
+
+/* Heatmap */
+.atlas-heat-wrap { position: relative; background: #0b0202; border-radius: 7px; padding: 8px; }
+.atlas-heat-canvas { display: block; width: 100%; height: auto; cursor: crosshair; }
+.atlas-heat-tip {
+	position: absolute;
+	pointer-events: none;
+	display: none;
+	padding: 3px 7px;
+	font: 12px/1.4 sans-serif;
+	color: #fff;
+	background: rgba(0, 0, 0, 0.8);
+	border-radius: 3px;
+	white-space: nowrap;
+}
+.atlas-heat-legend { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 0.95em; color: #536482; }
+.atlas-heat-legend canvas { width: 220px; height: 12px; border-radius: 2px; }
+
+/* Sidefod og Om-side */
+.atlas-footer { margin: 14px 0 4px; text-align: center; font-size: 0.9em; color: #8f8f8f; }
+.atlas-about h3 { margin-top: 16px; }
+.atlas-about h3:first-child { margin-top: 4px; }
+.atlas-about ul { margin: 6px 0 0 20px; line-height: 1.7; }

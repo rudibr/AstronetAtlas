@@ -25,6 +25,12 @@ class solver
 	const MAX_FILESIZE = 15728640;  // 15 MB
 	const MIN_FILESIZE = 30000;     // spring små ikoner/screenshots over
 	const GIVE_UP_AFTER = 172800;   // 2 døgn i køen hos nova
+	const LINKS_PER_RUN = 2;        // [img]-billeder hentet pr. kørsel
+	const SCAN_PER_RUN = 300;       // indlæg gennemsøgt for [img] pr. kørsel
+	const TIME_BUDGET = 20;         // sekunder pr. kørsel (webhoteller stopper lange forespørgsler)
+
+	/** Linkede billeder får et "virtuelt" attach_id over denne grænse */
+	const LINK_ID_OFFSET = 3000000000;
 
 	/** Annotationstyper fra nova, der er stjerner og ikke skal i atlasset */
 	protected static $skip_types = ['hd', 'bright', 'tycho2'];
@@ -42,20 +48,36 @@ class solver
 	/** @var string */
 	protected $objects_table;
 	/** @var string */
+	protected $links_table;
+	/** @var string */
 	protected $table_prefix;
+	/** @var link_fetcher */
+	protected $fetcher;
 	/** @var string[] */
 	protected $log = [];
+	/** @var int */
+	protected $deadline = 0;
 
 	public function __construct(\phpbb\config\config $config, \phpbb\db\driver\driver_interface $db,
-		nova_client $nova, $root_path, $table_prefix)
+		nova_client $nova, link_fetcher $fetcher, $root_path, $table_prefix)
 	{
 		$this->config = $config;
 		$this->db = $db;
 		$this->nova = $nova;
+		$this->fetcher = $fetcher;
 		$this->root_path = $root_path;
 		$this->table_prefix = $table_prefix;
 		$this->images_table = $table_prefix . 'astronet_atlas_images';
 		$this->objects_table = $table_prefix . 'astronet_atlas_objects';
+		$this->links_table = $table_prefix . 'astronet_atlas_links';
+	}
+
+	/**
+	 * Mappe til miniaturer og kopier af linkede billeder (phpBB's store/ er beskyttet mod direkte adgang).
+	 */
+	public function store_dir()
+	{
+		return $this->root_path . 'store/astronet_atlas/';
 	}
 
 	/**
@@ -66,6 +88,7 @@ class solver
 	public function run_batch()
 	{
 		$this->log = [];
+		$this->deadline = time() + self::TIME_BUDGET;
 		try
 		{
 			$this->nova->set_base_url((string) $this->config['astronet_atlas_api_url']);
@@ -78,6 +101,11 @@ class solver
 		}
 		$this->poll_submitted();
 		$this->upload_new();
+		if (!empty($this->config['astronet_atlas_links_enabled']))
+		{
+			$this->scan_links();
+			$this->fetch_links();
+		}
 		if (!$this->log)
 		{
 			$this->log('Intet at lave.');
@@ -90,7 +118,8 @@ class solver
 	 */
 	public function stats()
 	{
-		$stats = ['waiting' => 0, 'submitted' => 0, 'solved' => 0, 'failed' => 0, 'error' => 0, 'hidden' => 0];
+		$stats = ['waiting' => 0, 'submitted' => 0, 'solved' => 0, 'failed' => 0, 'error' => 0, 'hidden' => 0,
+			'links_waiting' => 0, 'links_failed' => 0];
 		$result = $this->db->sql_query('SELECT status, hidden, COUNT(*) AS n FROM ' . $this->images_table . ' GROUP BY status, hidden');
 		while ($row = $this->db->sql_fetchrow($result))
 		{
@@ -104,6 +133,20 @@ class solver
 
 		$result = $this->db->sql_query($this->new_images_sql(true));
 		$stats['waiting'] = (int) $this->db->sql_fetchfield('n');
+		$this->db->sql_freeresult($result);
+
+		$result = $this->db->sql_query('SELECT status, COUNT(*) AS n FROM ' . $this->links_table . ' GROUP BY status');
+		while ($row = $this->db->sql_fetchrow($result))
+		{
+			if ($row['status'] === 'new')
+			{
+				$stats['links_waiting'] = (int) $row['n'];
+			}
+			else if ($row['status'] === 'failed')
+			{
+				$stats['links_failed'] = (int) $row['n'];
+			}
+		}
 		$this->db->sql_freeresult($result);
 		return $stats;
 	}
@@ -121,6 +164,10 @@ class solver
 
 		foreach ($rows as $row)
 		{
+			if ($this->out_of_time())
+			{
+				break;
+			}
 			$id = (int) $row['attach_id'];
 			try
 			{
@@ -413,6 +460,10 @@ class solver
 
 		foreach ($rows as $row)
 		{
+			if ($this->out_of_time())
+			{
+				break;
+			}
 			$id = (int) $row['attach_id'];
 			$path = $this->root_path . $this->config['upload_path'] . '/' . utf8_basename($row['physical_filename']);
 			$data = [
@@ -452,7 +503,172 @@ class solver
 		}
 	}
 
+	// ------------------------------------------------------------ trin 3: [img]-billeder
+
+	/**
+	 * Gennemsøger nye indlæg fra trådstartere i forummet for [img]-links.
+	 */
+	protected function scan_links()
+	{
+		if ($this->out_of_time())
+		{
+			return;
+		}
+		$last = (int) $this->config['astronet_atlas_link_scan_post'];
+		$p = $this->table_prefix;
+		$sql = 'SELECT po.post_id, po.topic_id, po.poster_id, po.post_text
+			FROM ' . $p . 'posts po
+			JOIN ' . $p . 'topics t ON t.topic_id = po.topic_id
+			WHERE t.forum_id = ' . (int) $this->config['astronet_atlas_forum_id'] . '
+				AND po.post_id > ' . $last . '
+				AND po.poster_id = t.topic_poster
+				AND po.post_visibility = 1 AND t.topic_visibility = 1
+			ORDER BY po.post_id ASC';
+		$result = $this->db->sql_query_limit($sql, self::SCAN_PER_RUN);
+		$rows = $this->db->sql_fetchrowset($result);
+		$this->db->sql_freeresult($result);
+		if (!$rows)
+		{
+			return;
+		}
+
+		$board = generate_board_url();
+		$found = 0;
+		foreach ($rows as $row)
+		{
+			foreach (link_fetcher::extract_urls($row['post_text']) as $url)
+			{
+				if (link_fetcher::is_own_board($url, $board))
+				{
+					continue;
+				}
+				$url = link_fetcher::normalize($url);
+				$this->db->sql_query('INSERT IGNORE INTO ' . $this->links_table . ' ' . $this->db->sql_build_array('INSERT', [
+					'post_id'   => (int) $row['post_id'],
+					'topic_id'  => (int) $row['topic_id'],
+					'poster_id' => (int) $row['poster_id'],
+					'url'       => $url,
+					'url_hash'  => sha1($url),
+					'status'    => 'new',
+					'found_at'  => time(),
+				]));
+				$found += $this->db->sql_affectedrows();
+			}
+			$last = max($last, (int) $row['post_id']);
+		}
+		$this->config->set('astronet_atlas_link_scan_post', $last, false);
+		if ($found)
+		{
+			$this->log(sprintf('Fandt %d nye billedlinks i %d indlæg', $found, count($rows)));
+		}
+	}
+
+	/**
+	 * Henter linkede billeder, laver miniaturer og sender dem til solveren.
+	 */
+	protected function fetch_links()
+	{
+		// Linkede billeder, der fejlede teknisk (fx efter en nulstilling), prøves igen
+		$this->db->sql_query('UPDATE ' . $this->links_table . ' l
+			JOIN ' . $this->images_table . " i ON i.link_id = l.link_id
+			SET l.status = 'new'
+			WHERE l.status = 'done' AND i.status = 'error' AND i.nova_subid = 0");
+		$this->db->sql_query('DELETE FROM ' . $this->images_table . "
+			WHERE link_id > 0 AND status = 'error' AND nova_subid = 0");
+
+		if ($this->out_of_time())
+		{
+			return;
+		}
+		$sql = 'SELECT * FROM ' . $this->links_table . "
+			WHERE status = 'new'
+			ORDER BY attempts ASC, post_id DESC";
+		$result = $this->db->sql_query_limit($sql, self::LINKS_PER_RUN);
+		$rows = $this->db->sql_fetchrowset($result);
+		$this->db->sql_freeresult($result);
+		if (!$rows)
+		{
+			return;
+		}
+
+		$dir = $this->store_dir();
+		if (!is_dir($dir))
+		{
+			@mkdir($dir, 0755, true);
+			@file_put_contents($dir . 'index.htm', '');
+		}
+
+		foreach ($rows as $row)
+		{
+			if ($this->out_of_time())
+			{
+				break;
+			}
+			$link_id = (int) $row['link_id'];
+			$tmp = null;
+			try
+			{
+				$tmp = $this->fetcher->download($row['url'], self::MAX_FILESIZE);
+				if (filesize($tmp) < self::MIN_FILESIZE)
+				{
+					throw new link_exception('billedet er for lille (ikon eller banner?)', true);
+				}
+				list($w, $h, $scale, $ext) = $this->fetcher->make_copies($tmp, $dir . $link_id);
+				$info = getimagesize($tmp);
+				$name = basename((string) parse_url($row['url'], PHP_URL_PATH)) ?: 'linked';
+				$subid = $this->nova->upload($tmp, substr($name, 0, 100), $info['mime']);
+
+				$attach_id = self::LINK_ID_OFFSET + $link_id;
+				$this->db->sql_query('DELETE FROM ' . $this->images_table . ' WHERE attach_id = ' . $attach_id);
+				$this->db->sql_query('INSERT INTO ' . $this->images_table . ' ' . $this->db->sql_build_array('INSERT', [
+					'attach_id'    => $attach_id,
+					'link_id'      => $link_id,
+					'post_id'      => (int) $row['post_id'],
+					'topic_id'     => (int) $row['topic_id'],
+					'poster_id'    => (int) $row['poster_id'],
+					'status'       => 'submitted',
+					'attempts'     => 1,
+					'nova_subid'   => $subid,
+					'nova_jobid'   => 0,
+					'submitted_at' => time(),
+					'checked_at'   => time(),
+					'error_msg'    => '',
+				]));
+				$this->db->sql_query('UPDATE ' . $this->links_table . ' SET ' . $this->db->sql_build_array('UPDATE', [
+					'status'     => 'done',
+					'error_msg'  => '',
+					'fetched_at' => time(),
+					'orig_w'     => (int) $w,
+					'orig_h'     => (int) $h,
+					'copy_scale' => sprintf('%.8F', $scale),
+					'stored_ext' => $ext,
+				]) . ' WHERE link_id = ' . $link_id);
+				$this->log("Link #$link_id: hentet ({$w}×{$h}) og sendt til solveren (submission $subid)");
+			}
+			catch (\Exception $e)
+			{
+				$attempts = (int) $row['attempts'] + 1;
+				$permanent = ($e instanceof link_exception) && $e->permanent;
+				$this->db->sql_query('UPDATE ' . $this->links_table . ' SET ' . $this->db->sql_build_array('UPDATE', [
+					'status'    => ($permanent || $attempts >= self::MAX_ATTEMPTS) ? 'failed' : 'new',
+					'attempts'  => $attempts,
+					'error_msg' => $this->short($e->getMessage()),
+				]) . ' WHERE link_id = ' . $link_id);
+				$this->log("Link #$link_id: " . $e->getMessage());
+			}
+			if ($tmp !== null && is_file($tmp))
+			{
+				@unlink($tmp);
+			}
+		}
+	}
+
 	// ------------------------------------------------------------ hjælpere
+
+	protected function out_of_time()
+	{
+		return $this->deadline && time() >= $this->deadline;
+	}
 
 	protected function update($attach_id, array $data)
 	{
@@ -506,7 +722,7 @@ class solver
 
 	protected function short($msg)
 	{
-		return substr($msg, 0, 250);
+		return function_exists('utf8_substr') ? utf8_substr($msg, 0, 250) : substr($msg, 0, 250);
 	}
 
 	protected function log($line)

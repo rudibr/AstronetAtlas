@@ -2,6 +2,21 @@ astronet_atlas_map:
     path: /atlas
     defaults: { _controller: astronet.atlas.controller:map }
 
+astronet_atlas_about:
+    path: /atlas/om
+    defaults: { _controller: astronet.atlas.controller:about }
+
+astronet_atlas_heatmap:
+    path: /atlas/heatmap
+    defaults: { _controller: astronet.atlas.controller:heatmap }
+
+astronet_atlas_file:
+    path: /atlas/billede/{link_id}/{size}
+    defaults: { _controller: astronet.atlas.controller:file }
+    requirements:
+        link_id: '\d+'
+        size: 'thumb|full'
+
 astronet_atlas_data:
     path: /atlas/data.json
     defaults: { _controller: astronet.atlas.controller:data }

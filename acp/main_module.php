@@ -69,6 +69,7 @@ class main_module
 					$enabled = 0;
 				}
 				$config->set('astronet_atlas_enabled', $enabled);
+				$config->set('astronet_atlas_links_enabled', $request->variable('astronet_atlas_links_enabled', 0));
 				$config->set('astronet_atlas_forum_id', max(1, $request->variable('astronet_atlas_forum_id', 80)));
 				$config->set('astronet_atlas_interval', max(60, $request->variable('astronet_atlas_interval', 300)));
 				$config->set('astronet_atlas_lat', (string) max(-90.0, min(90.0, $request->variable('astronet_atlas_lat', 56.0))));
@@ -99,7 +100,7 @@ class main_module
 		}
 
 		$stats = $solver->stats();
-		foreach (['waiting', 'submitted', 'solved', 'failed', 'error', 'hidden'] as $status)
+		foreach (['waiting', 'submitted', 'solved', 'failed', 'error', 'hidden', 'links_waiting', 'links_failed'] as $status)
 		{
 			$template->assign_block_vars('stats', [
 				'LABEL' => $language->lang('ACP_ASTRONET_ATLAS_STATUS_' . strtoupper($status)),
@@ -113,6 +114,7 @@ class main_module
 			'ERROR_MSG'       => implode('<br>', $errors),
 			'S_RAN'           => (bool) $run_log,
 			'ENABLED'         => (bool) $config['astronet_atlas_enabled'],
+			'LINKS_ENABLED'   => (bool) $config['astronet_atlas_links_enabled'],
 			'S_HAS_KEY'       => (string) $config['astronet_atlas_api_key'] !== '',
 			'API_URL'         => (string) $config['astronet_atlas_api_url'],
 			'S_IS_NOVA'       => stripos((string) $config['astronet_atlas_api_url'], 'nova.astrometry.net') !== false,

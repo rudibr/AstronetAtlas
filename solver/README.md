@@ -19,12 +19,14 @@ image, and finds the deep-sky objects in the field from the free
 
 ## Installation (about 5 minutes)
 
+In the examples, `203.0.113.10` stands for your server's IP address.
+
 ### 1. Copy the files to the server
 
 From your own computer, in the folder that holds the three files from `solver/`:
 
 ```bash
-scp atlas_solver_api.py atlas-solver.service install-solver.sh root@179.198.208.193:/root/
+scp atlas_solver_api.py atlas-solver.service install-solver.sh root@203.0.113.10:/root/
 ```
 
 (Or, if the GitHub repository is public, run this on the server:
@@ -33,14 +35,14 @@ scp atlas_solver_api.py atlas-solver.service install-solver.sh root@179.198.208.
 ### 2. Run the install script on the server
 
 ```bash
-ssh root@179.198.208.193
+ssh root@203.0.113.10
 cd /root
 bash install-solver.sh
 ```
 
 > **Tip:** Many web hosts only allow outgoing connections on ports 80 and 443. If the forum gets
 > `Connection timeout` although the solver works in your browser, install on port 80 instead:
-> `PORT=80 bash install-solver.sh`. The solver server is then `http://179.198.208.193`, without a port.
+> `PORT=80 bash install-solver.sh`. The solver server is then `http://203.0.113.10`, without a port.
 
 The script:
 - creates the system user `atlas` and the working folder `/var/lib/atlas-solver`
@@ -52,7 +54,7 @@ The script:
 At the end it prints the two values you need:
 
 ```
-  Solver server:  http://179.198.208.193:8080
+  Solver server:  http://203.0.113.10:8080
   API key:        3f9c...e1
 ```
 
@@ -62,7 +64,7 @@ If the VPS firewall in **hPanel › VPS › Firewall** is switched on, add a rul
 **incoming TCP on port 8080**. Without it, the forum can't reach the server, and you'll see
 `Connection timeout` in the ACP log.
 
-Check from your own computer: opening `http://179.198.208.193:8080/` in a browser should show
+Check from your own computer: opening `http://203.0.113.10:8080/` in a browser should show
 *Astronet Atlas solver 0.1.0 is running.*
 
 ### 4. Set up the extension in phpBB
@@ -71,7 +73,7 @@ Check from your own computer: opening `http://179.198.208.193:8080/` in a browse
 
 | Field | Value |
 |---|---|
-| Solver server | `http://179.198.208.193:8080` |
+| Solver server | `http://203.0.113.10:8080` |
 | API key | the key from step 2 |
 | Enable plate solving | Yes |
 
