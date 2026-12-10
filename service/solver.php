@@ -218,8 +218,8 @@ class solver
 			'parity'       => isset($cal['parity']) ? (int) $cal['parity'] : 0,
 			'image_w'      => $w,
 			'image_h'      => $h,
-			'corners'      => json_encode($this->round_deep($wcs->corners($w, $h))),
-			'wcs'          => json_encode($wcs->compact($w, $h)),
+			'corners'      => $this->corners_json($wcs->corners($w, $h)),
+			'wcs'          => $this->json($wcs->compact($w, $h)),
 			'error_msg'    => '',
 			'checked_at'   => time(),
 			'solved_at'    => time(),
@@ -475,9 +475,33 @@ class solver
 		return $data;
 	}
 
-	protected function round_deep(array $a)
+	/**
+	 * Hjørnerne som kort JSON, fx [[83.12345,-5.12345],...]. Bygges med sprintf, så resultatet
+	 * ikke afhænger af PHP's serialize_precision (nogle webhoteller bruger 17 cifre).
+	 */
+	protected function corners_json(array $corners)
 	{
-		return array_map(function ($v) { return is_array($v) ? $this->round_deep($v) : round($v, 5); }, $a);
+		$parts = [];
+		foreach ($corners as $c)
+		{
+			$parts[] = sprintf('[%.5F,%.5F]', $c[0], $c[1]);
+		}
+		return '[' . implode(',', $parts) . ']';
+	}
+
+	/**
+	 * json_encode med korteste talrepræsentation, uanset webhotellets serialize_precision.
+	 */
+	protected function json(array $data)
+	{
+		$old = ini_get('serialize_precision');
+		@ini_set('serialize_precision', '-1');
+		$json = json_encode($data);
+		if ($old !== false)
+		{
+			@ini_set('serialize_precision', $old);
+		}
+		return $json;
 	}
 
 	protected function short($msg)
