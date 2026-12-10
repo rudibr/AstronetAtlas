@@ -38,6 +38,10 @@ cd /root
 bash install-solver.sh
 ```
 
+> **Tip:** Many web hosts only allow outgoing connections on ports 80 and 443. If the forum gets
+> `Connection timeout` although the solver works in your browser, install on port 80 instead:
+> `PORT=80 bash install-solver.sh`. The solver server is then `http://179.198.208.193`, without a port.
+
 The script:
 - creates the system user `atlas` and the working folder `/var/lib/atlas-solver`
 - installs the program in `/opt/atlas-solver` and the service `atlas-solver`
@@ -123,7 +127,7 @@ firewall, and use `https://solver.astronet.dk` as the solver server in the ACP.
 
 | In the ACP log | Cause |
 |---|---|
-| `Connection timeout` | The port is closed in `ufw` or the Hostinger firewall, or the service isn't running (`systemctl status atlas-solver`). |
+| `Connection timeout` | The port is closed in `ufw` or the Hostinger firewall, or the service isn't running (`systemctl status atlas-solver`). If the solver works in your browser but not from the forum, the forum's web host probably blocks the port: use `PORT=80 bash install-solver.sh`. |
 | `bad apikey` | The key in the ACP doesn't match `/etc/atlas-solver.env`. |
 | Many "Could not be solved" | Missing index files for narrow fields (see above). |
 

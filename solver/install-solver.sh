@@ -5,7 +5,8 @@
 #
 # Usage (as root, in the folder that holds atlas_solver_api.py and atlas-solver.service):
 #   bash install-solver.sh            # port 8080
-#   PORT=9000 bash install-solver.sh  # another port
+#   PORT=80 bash install-solver.sh    # port 80 (use this if your forum's web host
+#                                     # only allows outgoing connections on ports 80/443)
 #
 # Running it again updates the program and keeps the existing API key.
 
@@ -43,6 +44,11 @@ install -d -m 755 /opt/atlas-solver
 install -m 644 "$HERE/atlas_solver_api.py" /opt/atlas-solver/atlas_solver_api.py
 install -m 644 "$HERE/atlas-solver.service" /etc/systemd/system/atlas-solver.service
 
+OLD_PORT=""
+if [[ -f "$ENV_FILE" ]]; then
+  OLD_PORT="$(grep '^ATLAS_PORT=' "$ENV_FILE" | cut -d= -f2- || true)"
+fi
+
 if [[ -f "$ENV_FILE" ]] && grep -q '^ATLAS_API_KEY=' "$ENV_FILE"; then
   log "Keeping existing API key in $ENV_FILE"
   sed -i "s/^ATLAS_PORT=.*/ATLAS_PORT=$PORT/" "$ENV_FILE"
@@ -65,6 +71,10 @@ chmod 600 "$ENV_FILE"
 log "Opening port $PORT in the firewall (ufw)"
 if command -v ufw >/dev/null; then
   ufw allow "$PORT/tcp" >/dev/null
+  if [[ -n "$OLD_PORT" && "$OLD_PORT" != "$PORT" ]]; then
+    echo "Closing the old port $OLD_PORT"
+    ufw delete allow "$OLD_PORT/tcp" >/dev/null 2>&1 || true
+  fi
   ufw status | grep -E "^$PORT/tcp" || true
 else
   echo "ufw not installed - open port $PORT/tcp in your firewall yourself."
@@ -95,7 +105,7 @@ cat <<EOF
 Enter these two values in phpBB under
 ACP > Extensions > Astronet Atlas > Settings:
 
-  Solver server:  http://$IP:$PORT
+  Solver server:  http://$IP$([[ "$PORT" == "80" ]] || echo ":$PORT")
   API key:        $KEY
 
 Then click Submit and Run now.

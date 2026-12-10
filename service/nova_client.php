@@ -132,11 +132,11 @@ class nova_client
 
 		if ($body === false)
 		{
-			throw new \RuntimeException("nova $path: $err");
+			throw new \RuntimeException("{$this->base}$path: $err");
 		}
 		if ($code >= 400)
 		{
-			throw new \RuntimeException("nova $path: HTTP $code");
+			throw new \RuntimeException("{$this->base}$path: HTTP $code");
 		}
 		if ($raw)
 		{
@@ -145,12 +145,12 @@ class nova_client
 		$data = json_decode($body, true);
 		if (!is_array($data))
 		{
-			throw new \RuntimeException("nova $path: ugyldigt svar");
+			throw new \RuntimeException("{$this->base}$path: ugyldigt svar");
 		}
 		if (isset($data['status']) && $data['status'] === 'error')
 		{
 			$msg = isset($data['errormessage']) ? $data['errormessage'] : 'ukendt fejl';
-			throw new \RuntimeException("nova $path: $msg");
+			throw new \RuntimeException("{$this->base}$path: $msg");
 		}
 		return $data;
 	}
