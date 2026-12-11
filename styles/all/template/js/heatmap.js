@@ -537,17 +537,27 @@
 		ctx.fillStyle = 'rgba(185, 200, 255, 0.05)';      // fem lag oven på hinanden: kernen bliver lysest
 		mwData.levels.forEach(function (level) {
 			level.forEach(function (poly) {
-				var rings = poly.map(function (ring) { return toPlot(e, ring); });
-				eachShift(rings[0][0], rings[0][1], function (dx) {
-					ctx.beginPath();
+				var poleY = M.t + (e.decTop - 90) / e.sdec * PH;
+				var rings = poly.map(function (ring) {
+					var r = toPlot(e, ring), pts = r[0];
+					// En ring, der går hele vejen rundt om himlen (Mælkevejens kanter), lukkes over nordpolen
+					// i stedet for tværs over kortet. Begge kanter lukkes samme vej, så evenodd fylder båndet imellem.
+					if (pts.length > 2 && Math.abs(pts[pts.length - 1][0] - pts[0][0]) > r[1] / 2) {
+						pts = pts.concat([[pts[pts.length - 1][0], poleY], [pts[0][0], poleY]]);
+					}
+					return [pts, r[1]];
+				});
+				// Alle forskudte kopier i én sti, så polkapperne fra ringene rundt om himlen går lige op
+				ctx.beginPath();
+				[-rings[0][1], 0, rings[0][1]].forEach(function (dx) {
 					rings.forEach(function (r) {
 						r[0].forEach(function (q, i) {
 							if (i === 0) { ctx.moveTo(q[0] + dx, q[1]); } else { ctx.lineTo(q[0] + dx, q[1]); }
 						});
 						ctx.closePath();
 					});
-					ctx.fill('evenodd');
 				});
+				ctx.fill('evenodd');
 			});
 		});
 		ctx.restore();
