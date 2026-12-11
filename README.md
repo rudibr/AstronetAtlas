@@ -28,6 +28,13 @@ deepsky-billeder via [nova.astrometry.net](https://nova.astrometry.net) og samle
 - **Ingen cronjobs på serveren:** Arbejdet køres af phpBB's indbyggede cron.
 - **Dansk og engelsk.**
 
+
+### Nyt i 0.3.3
+- Himmelkortet starter i sfærisk visning (SIN), og nord bliver altid opad, når man trækker i himlen.
+- Heat-laget er tændt og billedrammerne slukket som standard. Ny knap **Rammer** tænder dem (valget huskes). Klik på himlen viser billederne, uanset om rammerne er tændt.
+- **Nulstil kort** (og heatmappens nulstil) sætter også indstillingerne tilbage til standard og rydder søgning og fotograffilter.
+- Mørke info-kort: popup'en på kortet og billedkortene på objektsiderne.
+
 ## Krav
 
 | | |

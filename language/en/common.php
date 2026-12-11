@@ -73,7 +73,9 @@ $lang = array_merge($lang, [
 	'ASTRONET_ATLAS_MW'               => 'Milky Way',
 	'ASTRONET_ATLAS_MW_EXPLAIN'       => 'Show the Milky Way faintly in the background',
 	'ASTRONET_ATLAS_RESET'            => 'Reset map',
-	'ASTRONET_ATLAS_RESET_EXPLAIN'    => 'Back to the start view and remove images placed on the sky',
+	'ASTRONET_ATLAS_RESET_EXPLAIN'    => 'Back to the start view and default settings: removes images placed on the sky, the search and the photographer filter',
+	'ASTRONET_ATLAS_FRAMES'           => 'Frames',
+	'ASTRONET_ATLAS_FRAMES_EXPLAIN'   => 'Show or hide the image frames. Clicking the sky shows the images whether or not the frames are on',
 	'ASTRONET_ATLAS_NO_IMAGE'         => 'The image does not exist.',
 
 	'ASTRONET_ATLAS_ABOUT'            => 'About & credits',

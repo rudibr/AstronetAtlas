@@ -73,7 +73,9 @@ $lang = array_merge($lang, [
 	'ASTRONET_ATLAS_MW'               => 'Mælkevejen',
 	'ASTRONET_ATLAS_MW_EXPLAIN'       => 'Vis Mælkevejen svagt i baggrunden',
 	'ASTRONET_ATLAS_RESET'            => 'Nulstil kort',
-	'ASTRONET_ATLAS_RESET_EXPLAIN'    => 'Tilbage til startvisningen og fjern billeder, der er lagt på himlen',
+	'ASTRONET_ATLAS_RESET_EXPLAIN'    => 'Tilbage til startvisningen og standardindstillingerne: fjerner billeder lagt på himlen, søgning og fotograffilter',
+	'ASTRONET_ATLAS_FRAMES'           => 'Rammer',
+	'ASTRONET_ATLAS_FRAMES_EXPLAIN'   => 'Vis eller skjul billedrammerne. Klik på himlen viser billederne, uanset om rammerne er tændt',
 	'ASTRONET_ATLAS_NO_IMAGE'         => 'Billedet findes ikke.',
 
 	'ASTRONET_ATLAS_ABOUT'            => 'Om & credits',

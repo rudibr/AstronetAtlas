@@ -48,6 +48,7 @@
 .atlas-const-lang { height: 26px; padding: 0 4px; }
 .atlas-borders-toggle[aria-pressed="true"] { background: #1f6b57; border-color: #17533f; color: #fff; }
 .atlas-stars-toggle[aria-pressed="true"] { background: #6b6233; border-color: #544c26; color: #fff; }
+.atlas-frames-toggle[aria-pressed="true"] { background: #a86a1c; border-color: #87540f; color: #fff; }
 .atlas-mw-toggle[aria-pressed="true"] { background: #5a5f78; border-color: #474b60; color: #fff; }
 
 /* Søgning og fotograf-filter */
@@ -66,10 +67,11 @@
 	max-height: calc(100% - 16px);
 	overflow-y: auto;
 	padding: 10px 10px 8px;
-	background: #fff;
-	color: #333;
+	background: #1d2229;
+	color: #d5dae1;
+	border: 1px solid #3a424d;
 	border-radius: 6px;
-	box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+	box-shadow: 0 4px 18px rgba(0, 0, 0, 0.65);
 	font-size: 12px;
 	line-height: 1.45;
 }
@@ -81,12 +83,14 @@
 	background: none;
 	font-size: 20px;
 	line-height: 1;
-	color: #666;
+	color: #9aa6b5;
 	cursor: pointer;
 }
 .atlas-skypop-title { font-weight: bold; font-size: 13px; margin: 0 22px 6px 0; }
 .atlas-skypop .atlas-popup { width: auto; }
-.atlas-skypop-more { margin-top: 8px; padding-top: 6px; border-top: 1px solid #ddd; color: #666; }
+.atlas-skypop-more { margin-top: 8px; padding-top: 6px; border-top: 1px solid #3a424d; color: #9aa6b5; }
+.atlas-skypop a, .atlas-card a { color: #8fbfef; }
+.atlas-skypop a:hover, .atlas-card a:hover { color: #c3defa; }
 .atlas-skypop-list { list-style: none; margin: 4px 0 0; padding: 0; }
 .atlas-skypop-list a { display: flex; gap: 6px; align-items: center; padding: 3px 0; text-decoration: none; }
 .atlas-skypop-list img { width: 44px; height: 44px; object-fit: cover; border-radius: 3px; flex: none; }
@@ -94,7 +98,7 @@
 /* Popup på kortet */
 .atlas-popup { width: 240px; }
 .atlas-popup img { display: block; width: 100%; height: auto; border-radius: 4px; margin-bottom: 6px; }
-.atlas-popup-meta { font-size: 12px; color: #444; }
+.atlas-popup-meta { font-size: 12px; color: #aab4c1; }
 .atlas-popup-links { margin-top: 4px; font-size: 12px; }
 
 /* Objektsiden */
@@ -126,8 +130,9 @@
 
 .atlas-card {
 	margin: 0;
-	background: #fff;
-	border: 1px solid #ccd4dd;
+	background: #1d2229;
+	color: #d5dae1;
+	border: 1px solid #3a424d;
 	border-radius: 7px;
 	overflow: hidden;
 }
@@ -154,7 +159,7 @@
 
 .atlas-card figcaption { padding: 8px 10px 10px; line-height: 1.5; }
 .atlas-topic { display: block; font-weight: bold; margin: 4px 0 2px; }
-.atlas-byline, .atlas-tech { font-size: 0.95em; color: #536482; }
+.atlas-byline, .atlas-tech { font-size: 0.95em; color: #9aa6b5; }
 .atlas-toggle { display: inline-block; margin-top: 4px; font-size: 0.9em; }
 
 .atlas-badge {
@@ -165,8 +170,8 @@
 	background: #f6b26b;
 	color: #2a1a00;
 }
-.atlas-badge-field { background: #dbe6f2; color: #29425e; }
-.atlas-badge-hidden { background: #bbb; color: #222; }
+.atlas-badge-field { background: #33465e; color: #d6e4f5; }
+.atlas-badge-hidden { background: #555c66; color: #e4e4e4; }
 
 @media (max-width: 900px) {
 	.atlas-wrap, .atlas-object-top { grid-template-columns: 1fr; }

@@ -692,6 +692,26 @@
 
 	function resetView() {
 		view = { ra: 180, dec: 0, z: 1 };
+		// Indstillingerne tilbage til standard (de samme som himmelkortets)
+		['astronetAtlasConst', 'astronetAtlasBorders', 'astronetAtlasStars', 'astronetAtlasMilkyWay',
+			'astronetAtlasConstLang', 'astronetAtlasHeatLayer', 'astronetAtlasFrames'].forEach(function (k) {
+			try { window.localStorage.removeItem(k); } catch (e) { /* ignoreres */ }
+		});
+		['atlas-const-toggle', 'atlas-borders-toggle', 'atlas-stars-toggle', 'atlas-mw-toggle'].forEach(function (id) {
+			var b = document.getElementById(id);
+			if (b) { b.setAttribute('aria-pressed', 'false'); }
+		});
+		var sel = document.getElementById('atlas-const-lang');
+		if (sel) { sel.value = cfg.lang || 'en'; }
+		var search = document.getElementById('atlas-search'), msg = document.getElementById('atlas-search-msg');
+		if (search) { search.value = ''; }
+		if (msg) { msg.textContent = ''; }
+		var users = document.getElementById('atlas-users');
+		if (users && users.value) {
+			users.value = '';
+			applyFilter();
+			return;
+		}
 		schedule(0);
 	}
 

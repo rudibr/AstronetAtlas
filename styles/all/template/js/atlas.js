@@ -234,6 +234,32 @@
 		} catch (e) { /* fx privat tilstand: ignoreres */ }
 	}
 
+	// -------------------------------------------------------------- billedrammer (slukket som standard)
+
+	var FRAMES_KEY = 'astronetAtlasFrames';
+	var framesLayer = null;
+
+	function framesWanted() {
+		try {
+			return window.localStorage.getItem(FRAMES_KEY) === 'on';
+		} catch (e) {
+			return false;
+		}
+	}
+
+	function setFrames(on) {
+		if (framesLayer) {
+			if (on) { framesLayer.show(); } else { framesLayer.hide(); }
+		}
+		var btn = document.getElementById('atlas-frames-toggle');
+		if (btn) {
+			btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+		}
+		try {
+			window.localStorage.setItem(FRAMES_KEY, on ? 'on' : 'off');
+		} catch (e) { /* fx privat tilstand: ignoreres */ }
+	}
+
 	/** Alle billeder, hvis felt indeholder punktet. Mindste felt (mest detaljerede) først. */
 	function imagesAt(ra, dec) {
 		return images.filter(function (img) {
@@ -323,6 +349,33 @@
 			} catch (e) { /* allerede fjernet */ }
 		});
 		overlayNames = [];
+
+		// Indstillingerne tilbage til standard: heat-lag til, rammer, stjernebilleder og grænser fra
+		['astronetAtlasHeatLayer', FRAMES_KEY, CONST_KEY, BORDERS_KEY, CONST_LANG_KEY,
+			'astronetAtlasStars', 'astronetAtlasMilkyWay'].forEach(function (k) {
+			try { window.localStorage.removeItem(k); } catch (e) { /* ignoreres */ }
+		});
+		setHeat(true);
+		setFrames(false);
+		if (pressed('atlas-const-toggle')) { setSkyLayer('const', false); }
+		if (pressed('atlas-borders-toggle')) { setSkyLayer('borders', false); }
+		try { window.localStorage.removeItem(CONST_KEY); window.localStorage.removeItem(BORDERS_KEY); } catch (e) { /* ignoreres */ }
+		var sel = document.getElementById('atlas-const-lang');
+		if (sel && sel.value !== (cfg.lang || 'en')) {
+			sel.value = cfg.lang || 'en';
+			drawConstLabels();
+		}
+
+		// Søgning og fotograffilter ryddes
+		var search = document.getElementById('atlas-search');
+		if (search) { search.value = ''; }
+		searchMsg('');
+		var users = document.getElementById('atlas-users');
+		if (users && users.value) {
+			users.value = '';
+			refresh();
+		}
+
 		aladin.setFoV(start.fov);
 		aladin.gotoRaDec(start.ra, start.dec);
 	}
@@ -671,6 +724,7 @@
 		var frames = A.graphicOverlay({ color: COLOR_IMG, lineWidth: 1.5, name: t('LAYER_FOOTPRINTS') });
 		aladin.addOverlay(frames);
 		layers.push(frames);
+		framesLayer = frames;
 		var focusFrames = A.graphicOverlay({ color: COLOR_FOCUS, lineWidth: 2.5, name: t('LAYER_FOOTPRINTS') + ' ★' });
 		if (focus) {
 			aladin.addOverlay(focusFrames);
@@ -681,6 +735,7 @@
 				(focusIds[img.id] ? focusFrames : frames).add(A.polygon(img.c));
 			}
 		});
+		setFrames(framesWanted());
 
 		// Billedcentre (klik håndteres af popuppen)
 		var cat = A.catalog({ name: t('LAYER_IMAGES'), sourceSize: 12, color: COLOR_IMG, shape: 'circle' });
@@ -724,7 +779,8 @@
 
 		aladin = A.aladin(root, {
 			survey: 'P/DSS2/color',
-			projection: start.fov > 60 ? 'AIT' : 'TAN',
+			projection: 'SIN',              // sfærisk som standard
+			lockNorthUp: true,              // nord forbliver opad, når man trækker i himlen
 			fov: start.fov,
 			cooFrame: 'ICRS',
 			showReticle: false,
@@ -784,6 +840,14 @@
 			showOnSky(byId[link.getAttribute('data-id')]);
 		}
 	});
+
+	var framesBtn = document.getElementById('atlas-frames-toggle');
+	if (framesBtn) {
+		framesBtn.setAttribute('aria-pressed', framesWanted() ? 'true' : 'false');
+		framesBtn.addEventListener('click', function () {
+			setFrames(framesBtn.getAttribute('aria-pressed') !== 'true');
+		});
+	}
 
 	var heatBtn = document.getElementById('atlas-heat-toggle');
 	if (heatBtn) {
