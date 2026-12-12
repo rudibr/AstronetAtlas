@@ -98,6 +98,22 @@ New API key: delete the `ATLAS_API_KEY` line from `/etc/atlas-solver.env`, run
 Update: copy the new files to the server (or `git pull`) and run `bash install-solver.sh` again. The key
 and the port are kept.
 
+## Admin page
+
+Open `http://<server>/admin` in a browser and log in as **admin** with the password from
+`grep ATLAS_ADMIN_PASSWORD /etc/atlas-solver.env` (the installer creates it). The page shows:
+
+- what is being solved right now (image, attempt, running time) and the queue
+- solved and failed images for the last 24 hours, 7 days and all time, success rate, median solve time and a chart per day
+- CPU load, memory, disk space and index files
+- every image on the server (the last `ATLAS_KEEP_DAYS` days) with a thumbnail, filtered by status;
+  click one to see the full image, position, field, objects and solve-field's log
+- `History (CSV)`: every image the solver has finished, also after the job is deleted
+
+The page uses plain HTTP like the API, so use a password you don't use anywhere else. After 10 wrong
+passwords an address is blocked for 15 minutes. For an encrypted connection, use an SSH tunnel
+(`ssh -L 8091:127.0.0.1:80 root@<server>`, then open `http://127.0.0.1:8091/admin`).
+
 ## Settings
 
 Set in `/etc/atlas-solver.env`, then `systemctl restart atlas-solver`:
@@ -107,6 +123,9 @@ Set in `/etc/atlas-solver.env`, then `systemctl restart atlas-solver`:
 | `ATLAS_API_KEY` | (generated) | The key the extension logs in with |
 | `ATLAS_PORT` | `8080` | Port |
 | `ATLAS_CPULIMIT` | `180` | Max seconds per image in total, split over two attempts |
+| `ATLAS_ADMIN_PASSWORD` | (generated) | Password for `/admin` (user `admin`). Empty: no admin page |
+| `ATLAS_KEEP_IMAGES` | `on` | Keep solved images until the job is deleted, so the admin page can show them (`off`: only failed ones) |
+| `ATLAS_FORUM_URL` | `https://www.astronet.dk/forum` | Used for the "Show in Astronet Atlas" links |
 | `ATLAS_DOWNSAMPLE` | `auto` | `auto`: images up to 1600 px are tried at full size first, then halved; larger ones the other way round. Or a fixed number (1, 2, 4) for a single attempt |
 | `ATLAS_HELPERS` | `auto` | solve-field's helper steps (uniformize, removelines). `auto` turns them off by itself if they fail on the server |
 | `ATLAS_SOLVE_ARGS` | | Extra `solve-field` arguments, e.g. `--scale-units arcsecperpix --scale-low 0.5 --scale-high 10` |

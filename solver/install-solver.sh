@@ -67,7 +67,22 @@ ATLAS_PORT=$PORT
 EOF
   umask 022
 fi
+if ! grep -q '^ATLAS_ADMIN_PASSWORD=' "$ENV_FILE"; then
+  log "Creating a password for the admin page (/admin)"
+  echo "ATLAS_ADMIN_PASSWORD=$(openssl rand -base64 18 | tr -dc 'A-Za-z0-9' | head -c 16)" >> "$ENV_FILE"
+fi
+if ! grep -q '^ATLAS_FORUM_URL=' "$ENV_FILE"; then
+  echo "ATLAS_FORUM_URL=${FORUM_URL:-https://www.astronet.dk/forum}" >> "$ENV_FILE"
+fi
 chmod 600 "$ENV_FILE"
+
+log "Installing Pillow (thumbnails on the admin page)"
+if ! python3 -c "import PIL" 2>/dev/null; then
+  (apt-get install -y -qq python3-pil >/dev/null 2>&1 && echo "python3-pil installed") \
+    || echo "Could not install python3-pil - the admin page will show full-size images instead."
+else
+  echo "Already installed"
+fi
 
 log "Opening port $PORT in the firewall (ufw)"
 if command -v ufw >/dev/null; then
@@ -93,6 +108,7 @@ done
 
 IP="$(curl -fsS -4 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')"
 KEY="$(grep '^ATLAS_API_KEY=' "$ENV_FILE" | cut -d= -f2-)"
+ADMIN_PW="$(grep '^ATLAS_ADMIN_PASSWORD=' "$ENV_FILE" | cut -d= -f2-)"
 
 if curl -fsS "http://127.0.0.1:$PORT/" >/dev/null 2>&1; then
   log "Done! The solver API is running."
@@ -111,6 +127,11 @@ ACP > Extensions > Astronet Atlas > Settings:
 
 Then click Submit and Run now.
 
+Admin page (status, statistics and the images):
+  Address:   http://$IP$([[ "$PORT" == "80" ]] || echo ":$PORT")/admin
+  User:      admin
+  Password:  $ADMIN_PW
+
 If your hosting provider has its own firewall (Hostinger: hPanel > VPS > Firewall),
 allow incoming TCP port $PORT there as well.
 
@@ -118,4 +139,5 @@ Useful commands:
   Follow the log:   journalctl -u atlas-solver -f
   Restart:          systemctl restart atlas-solver
   Show the key:     grep ATLAS_API_KEY $ENV_FILE
+  Admin password:   grep ATLAS_ADMIN_PASSWORD $ENV_FILE
 EOF
